@@ -1,0 +1,36 @@
+/* Mentora Academic Studio Custom Styling */
+
+/* Smooth custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #0A0F1D;
+}
+::-webkit-scrollbar-thumb {
+  background: #1E293B;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #334155;
+}
+
+/* Card hover animation */
+.studio-card-interactive {
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.studio-card-interactive:hover {
+  border-color: rgba(37, 99, 235, 0.4);
+  transform: translateY(-2px);
+}
+
+/* Modal animation */
+#auth-modal, #profile-modal {
+  transition: opacity 0.2s ease-in-out;
+}
+
+/* Custom Tag Delete Hover */
+.skill-tag button:hover {
+  transform: scale(1.15);
+}
