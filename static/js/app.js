@@ -4,6 +4,7 @@ let systemConfig = null;
 let onboardSkills = [];
 let onboardInterests = [];
 let authMode = "login"; // 'login' or 'signup'
+let activeTimelineProjectId = null;
 
 document.addEventListener("DOMContentLoaded", async () => {
   await loadSystemConfig();
@@ -463,10 +464,20 @@ function renderMentorResponse(evaluation, project) {
   verdictBadge.innerText = evaluation.feasibility_verdict || "Evaluated";
 
   document.getElementById("studio-response-title").innerText = project.title;
-  document.getElementById("studio-response-domain").innerText = `Academic Discipline: ${project.domain}`;
-  document.getElementById("studio-response-score").innerText = `${evaluation.feasibility_score}%`;
-  document.getElementById("studio-response-problem").innerText = report.problem_formulation || project.raw_description;
 
+activeTimelineProjectId = project.id || null;
+const timelineButton = document.getElementById("studio-generate-timeline");
+timelineButton.disabled = !activeTimelineProjectId;
+timelineButton.innerText = activeTimelineProjectId
+  ? "Open Project Timeline"
+  : "Submit this project to create a timeline";
+
+document.getElementById("studio-response-domain").innerText =
+  `Academic Discipline: ${project.domain}`;
+document.getElementById("studio-response-score").innerText =
+  `${evaluation.feasibility_score}%`;
+document.getElementById("studio-response-problem").innerText =
+  report.problem_formulation || project.raw_description;
   // Matched Skills
   const matchedContainer = document.getElementById("studio-matched-skills");
   matchedContainer.innerHTML = "";
@@ -519,6 +530,12 @@ function renderMentorResponse(evaluation, project) {
 
   document.getElementById("studio-mentor-card").classList.remove("hidden");
   document.getElementById("studio-mentor-card").scrollIntoView({ behavior: "smooth" });
+}
+
+function openProjectTimeline() {
+  if (!activeTimelineProjectId) return;
+
+  window.location.href = `/project/${activeTimelineProjectId}/timeline`;
 }
 
 // Load Student's Submitted Ideas
