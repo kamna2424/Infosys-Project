@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, jsonify, session
+from flask import Flask, abort, render_template, request, jsonify, session
 from flask_cors import CORS
 import json
 import os
@@ -17,6 +17,7 @@ orchestrator = AgentOrchestrator(mode=Config.AGENT_MODE)
 with app.app_context():
     init_db()
 
+
 def get_session_user(db):
     """Retrieves current logged-in user from session, or None."""
     user_id = session.get("user_id")
@@ -28,6 +29,28 @@ def get_session_user(db):
 @app.route("/")
 def index():
     return render_template("index.html")
+
+
+@app.route("/project/<int:project_id>/timeline")
+def timeline_page(project_id):
+    """Show the timeline page for a project owned by the signed-in student."""
+    db = SessionLocal()
+    try:
+        user = get_session_user(db)
+        if not user:
+            abort(401)
+
+        project = db.query(ProjectIdea).filter_by(
+            id=project_id,
+            user_id=user.id
+        ).first()
+
+        if not project:
+            abort(404)
+
+        return render_template("timeline.html", project=project)
+    finally:
+        db.close()
 
 
 @app.route("/api/config", methods=["GET"])
@@ -48,7 +71,10 @@ def register():
     role = data.get("role", "student").strip().lower()
 
     if not name or not email or not password:
-        return jsonify({"success": False, "error": "Name, email, and password are required."}), 400
+        return jsonify({
+            "success": False,
+            "error": "Name, email, and password are required."
+        }), 400
 
     if role not in ("student", "faculty"):
         role = "student"
@@ -57,7 +83,10 @@ def register():
     try:
         existing = db.query(User).filter_by(email=email).first()
         if existing:
-            return jsonify({"success": False, "error": "An account with this email already exists. Please sign in."}), 400
+            return jsonify({
+                "success": False,
+                "error": "An account with this email already exists. Please sign in."
+            }), 400
 
         user = User(
             name=name,
@@ -76,9 +105,9 @@ def register():
             "message": f"Welcome, {user.name}!",
             "user": user.to_dict()
         })
-    except Exception as e:
+    except Exception as error:
         db.rollback()
-        return jsonify({"success": False, "error": str(e)}), 500
+        return jsonify({"success": False, "error": str(error)}), 500
     finally:
         db.close()
 
@@ -90,13 +119,19 @@ def login():
     password = data.get("password", "").strip()
 
     if not email or not password:
-        return jsonify({"success": False, "error": "Email and password are required."}), 400
+        return jsonify({
+            "success": False,
+            "error": "Email and password are required."
+        }), 400
 
     db = SessionLocal()
     try:
         user = db.query(User).filter_by(email=email).first()
         if not user or not user.check_password(password):
-            return jsonify({"success": False, "error": "Invalid email or password."}), 401
+            return jsonify({
+                "success": False,
+                "error": "Invalid email or password."
+            }), 401
 
         session["user_id"] = user.id
         return jsonify({
@@ -111,7 +146,10 @@ def login():
 @app.route("/api/auth/logout", methods=["POST"])
 def logout():
     session.pop("user_id", None)
-    return jsonify({"success": True, "message": "Signed out successfully."})
+    return jsonify({
+        "success": True,
+        "message": "Signed out successfully."
+    })
 
 
 @app.route("/api/auth/current-user", methods=["GET"])
@@ -134,36 +172,42 @@ def profile_api():
     try:
         user = get_session_user(db)
         if not user:
-            return jsonify({"success": False, "error": "Please sign in to access your profile."}), 401
+            return jsonify({
+                "success": False,
+                "error": "Please sign in to access your profile."
+            }), 401
 
         if request.method == "POST":
             data = request.get_json() or {}
-            
+
             user.name = data.get("name", user.name)
             user.degree = data.get("degree", user.degree)
             user.department = data.get("department", user.department)
             user.semester = data.get("semester", user.semester)
             user.institution = data.get("institution", user.institution)
             user.roll_number = data.get("roll_number", user.roll_number)
-            
+
             if "interests" in data:
                 user.interests = data["interests"]
             if "skills" in data:
                 user.skills = data["skills"]
             if "achievements" in data:
                 user.achievements = data["achievements"]
-                
+
             user.profile_completed = True
             db.commit()
             db.refresh(user)
-            
+
             return jsonify({
                 "success": True,
                 "message": "Academic profile completed successfully!",
                 "user": user.to_dict()
             })
 
-        return jsonify({"success": True, "user": user.to_dict()})
+        return jsonify({
+            "success": True,
+            "user": user.to_dict()
+        })
     finally:
         db.close()
 
@@ -177,7 +221,10 @@ def submit_project_idea():
     domain = data.get("domain", "Computer Science & Engineering")
 
     if not idea_text:
-        return jsonify({"success": False, "error": "Please write a few lines describing your project idea."}), 400
+        return jsonify({
+            "success": False,
+            "error": "Please write a few lines describing your project idea."
+        }), 400
 
     if not title:
         title = " ".join(idea_text.split()[:5]).capitalize() + "..."
@@ -186,11 +233,14 @@ def submit_project_idea():
     try:
         user = get_session_user(db)
         if not user:
-            return jsonify({"success": False, "error": "Please sign in before submitting an idea."}), 401
+            return jsonify({
+                "success": False,
+                "error": "Please sign in before submitting an idea."
+            }), 401
 
         student_profile_dict = user.to_dict()
-        
-        # Run AI Mentorship Feasibility Engine
+
+        # Run AI mentorship feasibility engine.
         mentor_result = orchestrator.process_new_project_idea(
             idea_text=idea_text,
             domain=domain,
@@ -200,7 +250,7 @@ def submit_project_idea():
         feasibility_report = mentor_result["feasibility_report"]
         score = mentor_result["feasibility_score"]
 
-        # Persist project proposal
+        # Persist project proposal.
         project = ProjectIdea(
             user_id=user.id,
             title=title,
@@ -213,7 +263,7 @@ def submit_project_idea():
         db.add(project)
         db.flush()
 
-        # Audit log
+        # Audit log.
         agent_log = AgentLog(
             project_idea_id=project.id,
             agent_name="AI Project Mentor Feasibility Engine",
@@ -231,9 +281,94 @@ def submit_project_idea():
             "project": project.to_dict(),
             "evaluation": mentor_result
         })
-    except Exception as e:
+    except Exception as error:
         db.rollback()
-        return jsonify({"success": False, "error": str(e)}), 500
+        return jsonify({
+            "success": False,
+            "error": str(error)
+        }), 500
+    finally:
+        db.close()
+
+
+@app.route("/api/project/<int:project_id>/timeline", methods=["GET", "POST"])
+def project_timeline(project_id):
+    """Read or generate the signed-in student's timeline for one project."""
+    db = SessionLocal()
+    try:
+        user = get_session_user(db)
+        if not user:
+            return jsonify({
+                "success": False,
+                "error": "Please sign in to access this project."
+            }), 401
+
+        project = db.query(ProjectIdea).filter_by(
+            id=project_id,
+            user_id=user.id
+        ).first()
+
+        if not project:
+            return jsonify({
+                "success": False,
+                "error": "Project not found."
+            }), 404
+
+        if request.method == "GET":
+            saved_timeline = project.timeline
+
+            # Ignore plans created by the earlier template-based version.
+            if (
+                not saved_timeline
+                or saved_timeline.get("generated_by") != "Gemini"
+            ):
+                return jsonify({
+                    "success": False,
+                    "error": "No Gemini-generated timeline exists yet."
+                }), 404
+
+            return jsonify({
+                "success": True,
+                "timeline": saved_timeline
+            })
+
+        try:
+            timeline = orchestrator.create_timeline({
+                "title": project.title,
+                "raw_description": project.raw_description,
+                "domain": project.domain,
+                "feasibility_report": project.feasibility_report,
+                "student_skills": user.skills,
+            })
+        except ValueError as error:
+            return jsonify({
+                "success": False,
+                "error": str(error)
+            }), 400
+
+        project.timeline = timeline
+
+        db.add(AgentLog(
+            project_idea_id=project.id,
+            agent_name="Milestone & Timeline Planning Agent",
+            prompt_used=f"Project: {project.title} | Domain: {project.domain}",
+            thought_process="Generated and validated the project timeline using Gemini.",
+            response_payload=json.dumps(timeline),
+        ))
+
+        db.commit()
+        return jsonify({
+            "success": True,
+            "timeline": timeline
+        })
+
+    except Exception:
+        db.rollback()
+        app.logger.exception("Failed to load or create project timeline")
+        return jsonify({
+            "success": False,
+            "error": "Unable to load or create the timeline."
+        }), 500
     finally:
         db.close()
 
@@ -244,16 +379,23 @@ def get_user_ideas():
     try:
         user = get_session_user(db)
         if not user:
-            return jsonify({"success": False, "ideas": []})
+            return jsonify({
+                "success": False,
+                "ideas": []
+            })
 
         if user.role == "faculty":
-            projects = db.query(ProjectIdea).order_by(ProjectIdea.created_at.desc()).all()
+            projects = db.query(ProjectIdea).order_by(
+                ProjectIdea.created_at.desc()
+            ).all()
         else:
-            projects = db.query(ProjectIdea).filter_by(user_id=user.id).order_by(ProjectIdea.created_at.desc()).all()
+            projects = db.query(ProjectIdea).filter_by(
+                user_id=user.id
+            ).order_by(ProjectIdea.created_at.desc()).all()
 
         return jsonify({
             "success": True,
-            "ideas": [p.to_dict() for p in projects]
+            "ideas": [project.to_dict() for project in projects]
         })
     finally:
         db.close()
@@ -265,24 +407,34 @@ def faculty_overview():
     try:
         user = get_session_user(db)
         if not user or user.role != "faculty":
-            return jsonify({"success": False, "error": "Faculty access required."}), 403
+            return jsonify({
+                "success": False,
+                "error": "Faculty access required."
+            }), 403
 
-        projects = db.query(ProjectIdea).order_by(ProjectIdea.created_at.desc()).all()
+        projects = db.query(ProjectIdea).order_by(
+            ProjectIdea.created_at.desc()
+        ).all()
         students = db.query(User).filter_by(role="student").all()
 
         total_ideas = len(projects)
-        avg_score = round(sum(p.feasibility_score for p in projects) / total_ideas, 1) if total_ideas > 0 else 0
+        average_score = (
+            round(sum(project.feasibility_score for project in projects) / total_ideas, 1)
+            if total_ideas > 0 else 0
+        )
 
         return jsonify({
             "success": True,
             "metrics": {
                 "total_projects": total_ideas,
                 "total_students": len(students),
-                "average_feasibility": avg_score,
-                "ready_for_phase2": sum(1 for p in projects if p.feasibility_score >= 70)
+                "average_feasibility": average_score,
+                "ready_for_phase2": sum(
+                    1 for project in projects if project.feasibility_score >= 70
+                )
             },
-            "recent_projects": [p.to_dict() for p in projects[:15]],
-            "student_roster": [s.to_dict() for s in students]
+            "recent_projects": [project.to_dict() for project in projects[:15]],
+            "student_roster": [student.to_dict() for student in students]
         })
     finally:
         db.close()
@@ -290,8 +442,8 @@ def faculty_overview():
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
-    print(f"\n==================================================================")
-    print(f" Mentora AI - Academic Project Mentorship Platform")
+    print("\n==================================================================")
+    print(" Mentora AI - Academic Project Mentorship Platform")
     print(f" Running on http://127.0.0.1:{port}")
-    print(f"==================================================================\n")
+    print("==================================================================\n")
     app.run(host="127.0.0.1", port=port, debug=True)

@@ -94,6 +94,7 @@ class ProjectIdea(Base):
     status = Column(String(50), default="reviewed")
     feasibility_score = Column(Integer, default=0)
     feasibility_report_json = Column(Text, default="{}")
+    timeline_json = Column(Text, nullable=True)
     
     created_at = Column(DateTime, default=datetime.utcnow)
 
@@ -112,6 +113,17 @@ class ProjectIdea(Base):
     def feasibility_report(self, value):
         self.feasibility_report_json = json.dumps(value if isinstance(value, dict) else {})
 
+    @property
+    def timeline(self):
+        try:
+            return json.loads(self.timeline_json or "null")
+        except (TypeError, ValueError):
+            return None
+
+    @timeline.setter
+    def timeline(self, value):
+        self.timeline_json = json.dumps(value) if isinstance(value, dict) else None
+
     def to_dict(self):
         return {
             "id": self.id,
@@ -125,6 +137,7 @@ class ProjectIdea(Base):
             "status": self.status,
             "feasibility_score": self.feasibility_score,
             "feasibility_report": self.feasibility_report,
+            "timeline": self.timeline,
             "created_at": self.created_at.strftime("%b %d, %Y - %H:%M") if self.created_at else ""
         }
 

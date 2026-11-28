@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project Timeline • Mentora</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              200: "#B8DBFF",
+              500: "#2563EB",
+              600: "#1D4ED8",
+              950: "#0A122E"
+            },
+            surface: {
+              card: "#131B2E",
+              dark: "#0A0F1D",
+              border: "#1E293B",
+              input: "#0E1626"
+            }
+          },
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', "sans-serif"],
+            display: ["Outfit", "sans-serif"]
+          }
+        }
+      }
+    };
+  </script>
+
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+
+<body class="bg-surface-dark text-slate-100 min-h-screen antialiased">
+  <header class="border-b border-surface-border px-5 py-4">
+    <div class="max-w-5xl mx-auto flex items-center justify-between gap-4">
+      <a href="/" class="font-display text-lg font-extrabold text-white">
+        Mentora<span class="text-teal-400">.</span>
+      </a>
+      <a href="/" class="text-xs text-brand-200 hover:text-white">
+        ← Back to project studio
+      </a>
+    </div>
+  </header>
+
+  <main
+    class="max-w-5xl mx-auto px-5 py-8 space-y-6"
+    data-project-id="{{ project.id }}"
+    id="timeline-page">
+
+    <section class="rounded-2xl border border-brand-500/30 bg-gradient-to-r from-teal-950/70 to-indigo-950/60 p-6 space-y-2">
+      <p class="text-[10px] uppercase tracking-widest text-teal-300 font-bold">
+        Milestone &amp; Timeline Planning Agent
+      </p>
+      <h1 class="font-display text-2xl sm:text-3xl font-extrabold text-white">
+        {{ project.title }}
+      </h1>
+      <p class="text-sm text-slate-300">
+        {{ project.domain }} · <span id="timeline-duration">Adaptive execution plan</span>
+      </p>
+    </section>
+
+    <div class="flex items-center gap-3 text-sm text-slate-300" role="status" aria-live="polite">
+  <span
+    id="timeline-spinner"
+    class="inline-block h-5 w-5 animate-spin rounded-full border-2 border-brand-200 border-t-transparent"
+    aria-hidden="true">
+  </span>
+  <p id="timeline-status">Loading your project timeline…</p>
+</div>
+
+    <section
+      id="timeline-summary"
+      class="hidden rounded-2xl border border-surface-border bg-surface-card p-5 space-y-3">
+      <h2 class="text-lg font-bold text-white">Project roadmap</h2>
+      <p id="timeline-summary-text" class="text-sm text-slate-300"></p>
+      <div id="timeline-assumptions" class="text-xs text-slate-400"></div>
+    </section>
+
+    <section id="timeline-weeks" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></section>
+  </main>
+
+  <script src="/static/js/timeline.js"></script>
+</body>
+</html>
