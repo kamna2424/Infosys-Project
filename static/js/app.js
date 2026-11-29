@@ -18,17 +18,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (counter) counter.innerText = `${e.target.value.length} / 400 chars`;
     });
   }
-
-  // Custom skill input on enter
-  const skillInput = document.getElementById("onboard-custom-skill");
-  if (skillInput) {
-    skillInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        addOnboardSkill();
-      }
-    });
-  }
+  const skillsSearch = document.getElementById("onboard-skills-search");
+  if (skillsSearch) skillsSearch.addEventListener("input", renderOnboardSkillsGrid);
 });
 
 // Load System Config (domains, preset skills)
@@ -83,6 +74,7 @@ function renderApplicationView() {
 
   const navLoggedOut = document.getElementById("nav-logged-out");
   const navLoggedIn = document.getElementById("nav-logged-in");
+  const assessmentPrompt = document.getElementById("skill-assessment-prompt");
 
   // Hide all main views first
   landingView.classList.add("hidden");
@@ -95,6 +87,10 @@ function renderApplicationView() {
     landingView.classList.remove("hidden");
     navLoggedOut.classList.remove("hidden");
     navLoggedIn.classList.add("hidden");
+    if (assessmentPrompt) {
+      assessmentPrompt.classList.add("hidden");
+      assessmentPrompt.classList.remove("flex");
+    }
     return;
   }
 
@@ -111,6 +107,10 @@ function renderApplicationView() {
   if (currentUser.role === "faculty") {
     // Faculty space
     facultyView.classList.remove("hidden");
+    if (assessmentPrompt) {
+      assessmentPrompt.classList.add("hidden");
+      assessmentPrompt.classList.remove("flex");
+    }
     loadFacultyData();
   } else {
     // Student
@@ -118,12 +118,29 @@ function renderApplicationView() {
       // Step: Must complete profile first
       onboardingView.classList.remove("hidden");
       initOnboardingForm();
+      if (assessmentPrompt) {
+        assessmentPrompt.classList.add("hidden");
+        assessmentPrompt.classList.remove("flex");
+      }
     } else {
       // Student Studio
       studentStudioView.classList.remove("hidden");
       initStudentStudio();
+      if (assessmentPrompt) {
+        if (!currentUser.skill_assessment_completed) {
+          assessmentPrompt.classList.remove("hidden");
+          assessmentPrompt.classList.add("flex");
+        } else {
+          assessmentPrompt.classList.add("hidden");
+          assessmentPrompt.classList.remove("flex");
+        }
+      }
     }
   }
+}
+
+function startSkillAssessment() {
+  window.location.href = "/skill-assessment";
 }
 
 // --- Auth Modal Logic ---
@@ -249,56 +266,61 @@ function initOnboardingForm() {
   document.getElementById("onboard-roll").value = currentUser.roll_number || "";
   document.getElementById("onboard-achievements").value = currentUser.achievements || "";
 
-  onboardSkills = [...(currentUser.skills || [])];
+  const allowedSkills = (systemConfig && systemConfig.common_skills) || [];
+  onboardSkills = (currentUser.skills || [])
+    .filter(skill => allowedSkills.includes(skill))
+    .slice(0, 8);
   onboardInterests = [...(currentUser.interests || [])];
 
-  renderOnboardSkillsChips();
+  renderOnboardSkillsGrid();
   renderOnboardInterestsGrid();
 }
 
-function renderOnboardSkillsChips() {
-  const bag = document.getElementById("onboard-skills-bag");
-  if (!bag) return;
-  bag.innerHTML = "";
+function renderOnboardSkillsGrid() {
+  const grid = document.getElementById("onboard-skills-grid");
+  if (!grid || !systemConfig) return;
+  grid.replaceChildren();
 
-  if (onboardSkills.length === 0) {
-    bag.innerHTML = `<span class="text-xs text-slate-500 py-1">No skills selected yet. Click quick add or type above.</span>`;
-    return;
-  }
+  const query = (document.getElementById("onboard-skills-search")?.value || "").trim().toLowerCase();
+  (systemConfig.common_skills || []).filter(skill => skill.toLowerCase().includes(query)).forEach(skill => {
+    const checked = onboardSkills.includes(skill);
+    const label = document.createElement("label");
+    label.className = `flex items-center gap-2 p-2.5 rounded-xl border transition-colors cursor-pointer ${
+      checked
+        ? "bg-brand-500/15 border-brand-500/40 text-brand-200"
+        : "bg-surface-input border-surface-border text-slate-400 hover:border-slate-700"
+    }`;
 
-  onboardSkills.forEach(s => {
-    const chip = document.createElement("div");
-    chip.className = "skill-tag inline-flex items-center space-x-1.5 bg-brand-500/10 border border-brand-500/30 text-brand-300 px-2.5 py-1 rounded-lg text-xs font-medium";
-    chip.innerHTML = `
-      <span>${s}</span>
-      <button type="button" onclick="removeOnboardSkill('${s}')" class="text-brand-400 hover:text-white">
-        <i class="fa-solid fa-xmark text-[10px]"></i>
-      </button>
-    `;
-    bag.appendChild(chip);
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.value = skill;
+    input.checked = checked;
+    input.className = "rounded border-slate-700 text-brand-500 focus:ring-0";
+    input.addEventListener("change", () => toggleOnboardSkill(skill));
+
+    const text = document.createElement("span");
+    text.className = "text-xs font-medium";
+    text.innerText = skill;
+
+    label.append(input, text);
+    grid.appendChild(label);
   });
-}
 
-function addOnboardSkill() {
-  const input = document.getElementById("onboard-custom-skill");
-  const val = input.value.trim();
-  if (val && !onboardSkills.includes(val)) {
-    onboardSkills.push(val);
-    renderOnboardSkillsChips();
-    input.value = "";
+  const count = document.getElementById("onboard-skills-count");
+  if (count) {
+    count.innerText = `${onboardSkills.length} of 8 topics selected. Choose at least one.`;
   }
 }
 
-function toggleOnboardPresetSkill(s) {
-  if (!onboardSkills.includes(s)) {
-    onboardSkills.push(s);
-    renderOnboardSkillsChips();
+function toggleOnboardSkill(skill) {
+  if (onboardSkills.includes(skill)) {
+    onboardSkills = onboardSkills.filter(item => item !== skill);
+  } else if (onboardSkills.length < 8) {
+    onboardSkills.push(skill);
+  } else {
+    alert("Choose no more than eight topics for one assessment.");
   }
-}
-
-function removeOnboardSkill(s) {
-  onboardSkills = onboardSkills.filter(item => item !== s);
-  renderOnboardSkillsChips();
+  renderOnboardSkillsGrid();
 }
 
 function renderOnboardInterestsGrid() {
@@ -345,6 +367,11 @@ async function handleOnboardingSubmit(e) {
     interests: onboardInterests
   };
 
+  if (onboardSkills.length === 0) {
+    alert("Choose at least one technical skill to assess.");
+    return;
+  }
+
   try {
     const res = await fetch("/api/user/profile", {
       method: "POST",
@@ -354,7 +381,7 @@ async function handleOnboardingSubmit(e) {
     const data = await res.json();
     if (data.success) {
       currentUser = data.user;
-      renderApplicationView(); // Transitions directly to Studio!
+      renderApplicationView();
     } else {
       alert(data.error || "Failed to save profile.");
     }
@@ -372,18 +399,12 @@ function initStudentStudio() {
   document.getElementById("studio-student-degree-line").innerText = 
     `${currentUser.degree || 'Degree Program'} • ${currentUser.department || 'Department'} • ${currentUser.institution || 'Institution'}`;
 
-  // Render skills chips on student card
-  const skillsContainer = document.getElementById("studio-skills-summary");
-  skillsContainer.innerHTML = "";
-  if (currentUser.skills && currentUser.skills.length > 0) {
-    currentUser.skills.forEach(s => {
-      const chip = document.createElement("span");
-      chip.className = "px-2 py-0.5 rounded text-[10px] font-semibold bg-brand-500/10 text-brand-300 border border-brand-500/20";
-      chip.innerText = s;
-      skillsContainer.appendChild(chip);
-    });
-  } else {
-    skillsContainer.innerHTML = `<span class="text-[10px] text-slate-500">No skills added yet. Click Update Profile.</span>`;
+  const assessmentSummary = document.getElementById("studio-skills-summary");
+  if (assessmentSummary) {
+    const assessment = currentUser.skill_assessment || {};
+    assessmentSummary.innerText = currentUser.skill_assessment_completed
+      ? `Assessment complete · ${assessment.score_percent || 0}% overall · ${(assessment.topics || []).join(", ")}`
+      : "Skill assessment required before submitting project ideas.";
   }
 
   loadUserIdeas();
@@ -420,14 +441,13 @@ async function handleStudioIdeaSubmit(e) {
 
   if (!ideaText) return;
 
-  // Show thinking state
-  document.getElementById("studio-mentor-empty").classList.add("hidden");
-  document.getElementById("studio-mentor-card").classList.add("hidden");
-  document.getElementById("studio-mentor-thinking").classList.remove("hidden");
-
   const submitBtn = document.getElementById("btn-studio-submit-idea");
+  const status = document.getElementById("studio-submit-status");
   submitBtn.disabled = true;
   submitBtn.classList.add("opacity-50");
+  status.classList.remove("text-rose-300");
+  status.innerText = "Your project is being reviewed. This page will open the results when they are ready…";
+  status.classList.remove("hidden");
 
   try {
     const res = await fetch("/api/project/submit", {
@@ -437,19 +457,18 @@ async function handleStudioIdeaSubmit(e) {
     });
 
     const data = await res.json();
-    if (data.success && data.evaluation) {
-      renderMentorResponse(data.evaluation, data.project);
-      await loadUserIdeas();
+    if (data.success && data.project?.id) {
+      window.location.href = `/project/${data.project.id}/review`;
+      return;
     } else {
-      alert("Error reviewing idea: " + (data.error || "Unknown error"));
-      document.getElementById("studio-mentor-empty").classList.remove("hidden");
+      status.innerText = data.error || "Could not submit this project idea. Please try again.";
+      status.classList.add("text-rose-300");
     }
   } catch (err) {
     console.error(err);
-    alert("Network error communicating with the mentor.");
-    document.getElementById("studio-mentor-empty").classList.remove("hidden");
+    status.innerText = "Network error. Check that the app is running, then try again.";
+    status.classList.add("text-rose-300");
   } finally {
-    document.getElementById("studio-mentor-thinking").classList.add("hidden");
     submitBtn.disabled = false;
     submitBtn.classList.remove("opacity-50");
   }
@@ -489,7 +508,7 @@ document.getElementById("studio-response-problem").innerText =
       matchedContainer.appendChild(chip);
     });
   } else {
-    matchedContainer.innerHTML = `<span class="text-[11px] text-slate-500">None detected from profile.</span>`;
+    matchedContainer.innerHTML = `<span class="text-[11px] text-slate-500">No assessed skill match for this project yet.</span>`;
   }
 
   // Recommended Skills to learn
@@ -549,36 +568,41 @@ async function loadUserIdeas() {
       if (countEl) countEl.innerText = data.ideas.length;
       if (!listEl) return;
 
-      listEl.innerHTML = "";
+      listEl.replaceChildren();
       if (data.ideas.length === 0) {
-        listEl.innerHTML = `<div class="text-center py-6 text-xs text-slate-500">You haven't submitted any ideas yet. Write your first concept above!</div>`;
+        const empty = document.createElement("div");
+        empty.className = "text-center py-6 text-xs text-slate-500";
+        empty.innerText = "You haven't submitted any ideas yet. Start with the form beside this list.";
+        listEl.appendChild(empty);
         return;
       }
 
       data.ideas.forEach(idea => {
-        const item = document.createElement("div");
-        item.className = "p-3 rounded-xl bg-surface-input/70 border border-surface-border hover:border-brand-500/40 transition-all cursor-pointer";
-        item.onclick = () => {
-          if (idea.feasibility_report) {
-            renderMentorResponse({
-              welcome_banner: "Let's start working on it!",
-              feasibility_score: idea.feasibility_score,
-              feasibility_verdict: idea.feasibility_report.feasibility_verdict || "Evaluated",
-              feasibility_report: idea.feasibility_report
-            }, idea);
-          }
-        };
-        item.innerHTML = `
-          <div class="flex items-center justify-between">
-            <h5 class="text-xs font-semibold text-white truncate max-w-[200px]">${idea.title}</h5>
-            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-teal-500/10 text-teal-400 font-bold">${idea.feasibility_score}%</span>
-          </div>
-          <p class="text-[11px] text-slate-400 truncate mt-1">${idea.raw_description}</p>
-          <div class="flex items-center justify-between text-[10px] text-slate-500 mt-2">
-            <span>${idea.domain}</span>
-            <span>${idea.created_at}</span>
-          </div>
-        `;
+        const item = document.createElement("a");
+        item.href = `/project/${idea.id}/review`;
+        item.className = "block p-3 rounded-xl bg-surface-input/70 border border-surface-border hover:border-brand-500/50 hover:bg-surface-input transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500";
+
+        const heading = document.createElement("div");
+        heading.className = "flex items-start justify-between gap-2";
+        const title = document.createElement("h4");
+        title.className = "text-xs font-semibold text-white leading-snug break-words";
+        title.innerText = idea.title;
+        const score = document.createElement("span");
+        score.className = "shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-teal-500/10 text-teal-300 font-bold";
+        score.innerText = `${idea.feasibility_score}%`;
+        heading.append(title, score);
+
+        const description = document.createElement("p");
+        description.className = "text-[11px] text-slate-400 line-clamp-2 mt-2";
+        description.innerText = idea.raw_description;
+        const meta = document.createElement("p");
+        meta.className = "text-[10px] text-slate-500 mt-2";
+        meta.innerText = `${idea.domain} · ${idea.created_at}`;
+        const open = document.createElement("span");
+        open.className = "mt-2 block text-[10px] font-semibold text-brand-200";
+        open.innerText = "Open latest results →";
+
+        item.append(heading, description, meta, open);
         listEl.appendChild(item);
       });
     }
@@ -615,7 +639,6 @@ async function handleEditProfileSubmit(e) {
     semester: document.getElementById("edit-prof-semester").value.trim(),
     roll_number: document.getElementById("edit-prof-roll").value.trim(),
     achievements: document.getElementById("edit-prof-achievements").value.trim(),
-    skills: currentUser.skills,
     interests: currentUser.interests
   };
 

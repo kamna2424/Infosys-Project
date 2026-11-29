@@ -28,7 +28,38 @@ class User(Base):
     achievements = Column(Text, default="")
     
     profile_completed = Column(Boolean, default=False)
+    skill_assessment_completed = Column(Boolean, nullable=False, default=False)
+    skill_assessment_json = Column(Text, nullable=False, default="{}")
+    skill_assessment_quiz_json = Column(Text, nullable=False, default="{}")
     created_at = Column(DateTime, default=datetime.utcnow)
+
+    @property
+    def skill_assessment(self):
+        try:
+            result = json.loads(self.skill_assessment_json or "{}")
+            return result if isinstance(result, dict) else {}
+        except (TypeError, ValueError):
+            return {}
+
+    @skill_assessment.setter
+    def skill_assessment(self, value):
+        self.skill_assessment_json = json.dumps(
+            value if isinstance(value, dict) else {}
+        )
+
+    @property
+    def skill_assessment_quiz(self):
+        try:
+            result = json.loads(self.skill_assessment_quiz_json or "{}")
+            return result if isinstance(result, dict) else {}
+        except (TypeError, ValueError):
+            return {}
+
+    @skill_assessment_quiz.setter
+    def skill_assessment_quiz(self, value):
+        self.skill_assessment_quiz_json = json.dumps(
+            value if isinstance(value, dict) else {}
+        )
 
     # Relationships
     project_ideas = relationship("ProjectIdea", back_populates="student", cascade="all, delete-orphan")
@@ -78,6 +109,8 @@ class User(Base):
             "skills": self.skills,
             "achievements": self.achievements or "",
             "profile_completed": self.profile_completed,
+            "skill_assessment_completed": bool(self.skill_assessment_completed),
+            "skill_assessment": self.skill_assessment,
             "created_at": self.created_at.isoformat() if self.created_at else None
         }
 

@@ -111,7 +111,7 @@ class TimelineAgent:
             "recommended_skills_to_learn": report.get(
                 "recommended_skills_to_learn", []
             ),
-            "student_registered_skills": registered_skills,
+            "student_assessed_skills": registered_skills,
         }
 
         prompt = f"""
@@ -121,7 +121,7 @@ project-specific execution plan.
 Project title: {title}
 Academic domain: {domain}
 Student's project idea: {idea}
-Student's registered skills: {registered_skills}
+Student's assessed skill profile: {registered_skills}
 Relevant feasibility context: {relevant_context}
 
 Requirements:
@@ -136,9 +136,9 @@ Requirements:
 - Return exactly duration_weeks sequential weeks numbered from 1 through
   duration_weeks. Do not add filler weeks.
 - Make each week's title, tasks, and deliverables specific to this project.
-- Treat registered skills as areas of prior familiarity, not proof of expert
-  mastery. Build on those skills, introduce important missing skills early,
-  and place tasks in a sensible learning sequence. If the skill list is empty,
+- Treat assessed skill levels as estimates from a short diagnostic quiz. Build
+  on stronger foundations, introduce skills that need practice early, and place
+  tasks in a sensible learning sequence. If the assessed skill list is empty,
   state that the plan assumes a beginner skill level.
 - Move from scope and research through design, development, integration,
   testing, evaluation, documentation, and presentation.
