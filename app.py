@@ -222,6 +222,26 @@ def submit_project_idea():
             response_payload=json.dumps(feasibility_report)
         )
         db.add(agent_log)
+
+        # Technology Stack Agent audit log
+        if mentor_result.get("technology_stack_status") == "completed":
+
+            technology_report = mentor_result.get(
+                "technology_stack_report", {}
+            )
+
+            technology_log = AgentLog(
+                project_idea_id=project.id,
+                agent_name="Technology Stack Recommendation Agent",
+                prompt_used=f"Idea: {idea_text} | Domain: {domain}",
+                thought_process=technology_report.get(
+                    "overall_reasoning", ""
+                ),
+                response_payload=json.dumps(technology_report)
+            )
+
+            db.add(technology_log)
+
         db.commit()
 
         return jsonify({

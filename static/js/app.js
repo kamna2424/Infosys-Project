@@ -516,6 +516,11 @@ function renderMentorResponse(evaluation, project) {
     `;
     actContainer.appendChild(div);
   });
+    renderTechnologyStack(
+    evaluation.technology_stack_report ||
+    project.technology_stack_report,
+    evaluation.technology_stack_status
+  );
 
   document.getElementById("studio-mentor-card").classList.remove("hidden");
   document.getElementById("studio-mentor-card").scrollIntoView({ behavior: "smooth" });
@@ -670,3 +675,166 @@ async function loadFacultyData() {
     console.error(err);
   }
 }
+
+// --- Agent 3: Technology Stack Recommendation ---
+
+function renderTechnologyStack(report, status) {
+  const mentorCard = document.getElementById("studio-mentor-card");
+
+  if (!mentorCard) return;
+
+  // Remove previous technology stack results
+  const previous = document.getElementById("studio-technology-stack");
+
+  if (previous) previous.remove();
+
+  const section = document.createElement("section");
+
+  section.id = "studio-technology-stack";
+  section.className =
+    "mt-6 p-5 rounded-2xl bg-surface-card border border-surface-border space-y-5";
+
+  // Safely render AI-generated content
+  function addText(parent, tag, value, className) {
+    const element = document.createElement(tag);
+    element.className = className;
+    element.textContent = value || "";
+    parent.appendChild(element);
+    return element;
+  }
+
+  addText(
+    section,
+    "h3",
+    "Technology Stack Recommendation",
+    "text-lg font-bold text-teal-400 font-display"
+  );
+
+  addText(
+    section,
+    "p",
+    "Agent 3 | Personalized AI-powered technology recommendations",
+    "text-xs text-slate-400"
+  );
+
+  if (!report || !report.recommended_stack?.length) {
+    addText(
+      section,
+      "p",
+      status === "failed"
+        ? "Technology recommendation could not be generated. Please try again later."
+        : "No technology stack report is available for this project.",
+      "text-sm text-amber-400"
+    );
+
+    mentorCard.appendChild(section);
+    return;
+  }
+
+  addText(
+    section,
+    "p",
+    report.project_summary,
+    "text-sm text-slate-300 leading-relaxed"
+  );
+
+  // Project complexity
+  addText(
+    section,
+    "p",
+    "Estimated Complexity: " + report.estimated_complexity,
+    "text-xs font-semibold text-amber-300"
+  );
+
+  // Recommended technologies
+  const grid = document.createElement("div");
+
+  grid.className = "grid grid-cols-1 sm:grid-cols-2 gap-3";
+
+  report.recommended_stack.forEach(item => {
+    const card = document.createElement("div");
+
+    card.className =
+      "p-4 rounded-xl bg-surface-input border border-surface-border space-y-2";
+
+    addText(
+      card, "p", item.component,
+      "text-[11px] font-semibold text-teal-400 uppercase"
+    );
+
+    addText(
+      card, "h4", item.technology,
+      "text-base font-bold text-white"
+    );
+
+    addText(
+      card, "p", item.reason,
+      "text-xs text-slate-300 leading-relaxed"
+    );
+
+    addText(
+      card, "p", "Difficulty: " + item.difficulty,
+      "text-xs font-semibold " + (
+        /beginner|easy|low/i.test(item.difficulty || "") ? "text-emerald-400" :
+        /advanced|hard|high/i.test(item.difficulty || "") ? "text-rose-400" :
+        "text-amber-300"
+      )
+    );
+
+    if (item.alternatives?.length) {
+      addText(
+        card,
+        "p",
+        "Alternatives: " + item.alternatives.join(", "),
+        "text-xs text-slate-400"
+      );
+    }
+
+    grid.appendChild(card);
+  });
+
+  section.appendChild(grid);
+
+  // Compact technical readiness cards
+  const skillsGrid = document.createElement("div");
+  skillsGrid.className = "grid grid-cols-1 md:grid-cols-2 gap-3";
+  function addSkills(title, items, color, chipStyle) {
+    const values = Array.isArray(items) ? items : [];
+    const card = document.createElement("div");
+    card.className = "p-4 rounded-xl bg-surface-input border border-surface-border space-y-3";
+    addText(card, "h4", title + " (" + values.length + ")", "text-sm font-bold " + color);
+    const chips = document.createElement("div");
+    chips.className = "flex flex-wrap gap-2";
+    values.forEach(value => addText(chips, "span", value,
+      "px-2.5 py-1 rounded-lg border text-xs " + chipStyle));
+    if (!values.length) addText(chips, "p", "None reported", "text-xs text-slate-400");
+    card.appendChild(chips);
+    skillsGrid.appendChild(card);
+  }
+  addText(section, "h3", "Technical Readiness", "text-base font-bold text-white");
+  addSkills("Matched Skills", report.matched_skills, "text-emerald-400",
+    "bg-emerald-500/10 border-emerald-500/20 text-emerald-300");
+  addSkills("Skills to Learn", report.skill_gaps, "text-amber-400",
+    "bg-amber-500/10 border-amber-500/20 text-amber-300");
+  section.appendChild(skillsGrid);
+  addText(section, "p", "Skill matches are based on your reported profile, not a proficiency assessment.", "text-xs text-slate-400");
+
+  function addDetails(title, items) {
+    const values = Array.isArray(items) ? items : (items ? [items] : []);
+    const details = document.createElement("details");
+    details.className = "p-4 rounded-xl bg-surface-input border border-surface-border";
+    addText(details, "summary", title, "cursor-pointer text-sm font-semibold text-teal-300");
+    const list = document.createElement("ul");
+    list.className = "mt-3 pl-5 list-disc space-y-2 text-xs text-slate-300";
+    values.forEach(value => addText(list, "li", value, "leading-relaxed"));
+    if (!values.length) addText(list, "li", "No information reported.", "text-slate-400");
+    details.appendChild(list);
+    section.appendChild(details);
+  }
+  addDetails("Learning Resources", report.learning_resources);
+  addDetails("Technology Compatibility", report.compatibility_notes);
+  addDetails("Overall Recommendation Reasoning", report.overall_reasoning);
+
+  mentorCard.appendChild(section);
+}
+
