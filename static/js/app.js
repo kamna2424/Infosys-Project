@@ -1101,6 +1101,14 @@ async function handleStudioIdeaSubmit(e) {
         "studio-idea-description"
     ).value.trim();
 
+    const projectConstraints = {
+        available_duration: document.getElementById("studio-constraint-duration")?.value.trim() || "",
+        weekly_hours: document.getElementById("studio-constraint-weekly-hours")?.value.trim() || "",
+        budget_inr: document.getElementById("studio-constraint-budget")?.value.trim() || "",
+        hardware: document.getElementById("studio-constraint-hardware")?.value.trim() || "",
+        additional_constraints: document.getElementById("studio-constraint-additional")?.value.trim() || ""
+    };
+
     if (!ideaText) {
         alert("Please enter your project description.");
         return;
@@ -1140,7 +1148,8 @@ async function handleStudioIdeaSubmit(e) {
             body: JSON.stringify({
                 title,
                 domain,
-                idea_text: ideaText
+                idea_text: ideaText,
+                project_constraints: projectConstraints
             })
         });
 
@@ -1362,6 +1371,11 @@ function renderMentorResponse(evaluation, project) {
             });
     }
 
+    // Render the Scope Definition Agent output alongside the feasibility report.
+    renderScopeDefinitionReport(
+        evaluation.scope_definition_report || project.scope_definition_report || null
+    );
+
     mentorCardShow();
 
     function mentorCardShow() {
@@ -1378,6 +1392,192 @@ function renderMentorResponse(evaluation, project) {
             });
         }
     }
+}
+
+
+// ============================================================
+// SCOPE DEFINITION REPORT RENDERING
+// ============================================================
+
+function renderScopeDefinitionReport(scope) {
+    const container = document.getElementById("studio-scope-report-content");
+    const status = document.getElementById("studio-scope-status");
+
+    if (!container) return;
+
+    container.innerHTML = "";
+
+    if (!scope || typeof scope !== "object") {
+        if (status) {
+            status.innerText = "Not available";
+            status.className = "px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs font-semibold";
+        }
+
+        const message = document.createElement("p");
+        message.className = "text-sm text-slate-400";
+        message.innerText = "A scope report is not available for this saved project. Submit a new project idea to generate one.";
+        container.appendChild(message);
+        return;
+    }
+
+    if (status) {
+        status.innerText = "Completed";
+        status.className = "px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs font-semibold";
+    }
+
+    const addTextBlock = (title, value) => {
+        if (!value) return;
+
+        const section = document.createElement("section");
+        section.className = "p-4 rounded-xl bg-surface-input border border-surface-border";
+
+        const heading = document.createElement("h4");
+        heading.className = "text-sm font-bold text-white mb-2";
+        heading.innerText = title;
+
+        const body = document.createElement("p");
+        body.className = "text-sm text-slate-300 leading-relaxed whitespace-pre-line";
+        body.innerText = value;
+
+        section.append(heading, body);
+        container.appendChild(section);
+    };
+
+    const addListSection = (title, items) => {
+        if (!Array.isArray(items) || items.length === 0) return;
+
+        const section = document.createElement("section");
+        section.className = "p-4 rounded-xl bg-surface-input border border-surface-border";
+
+        const heading = document.createElement("h4");
+        heading.className = "text-sm font-bold text-white mb-3";
+        heading.innerText = title;
+
+        const list = document.createElement("ul");
+        list.className = "space-y-2";
+
+        items.forEach(item => {
+            const li = document.createElement("li");
+            li.className = "flex items-start gap-2 text-sm text-slate-300 leading-relaxed";
+
+            const bullet = document.createElement("span");
+            bullet.className = "text-teal-400 mt-0.5";
+            bullet.innerText = "•";
+
+            const text = document.createElement("span");
+            text.innerText = typeof item === "string" ? item : JSON.stringify(item);
+
+            li.append(bullet, text);
+            list.appendChild(li);
+        });
+
+        section.append(heading, list);
+        container.appendChild(section);
+    };
+
+    const addModuleSection = modules => {
+        if (!Array.isArray(modules) || modules.length === 0) return;
+
+        const section = document.createElement("section");
+        section.className = "space-y-3";
+
+        const heading = document.createElement("h4");
+        heading.className = "text-sm font-bold text-white";
+        heading.innerText = "Project Modules";
+        section.appendChild(heading);
+
+        modules.forEach(module => {
+            const card = document.createElement("div");
+            card.className = "p-4 rounded-xl bg-surface-input border border-surface-border";
+
+            const name = document.createElement("h5");
+            name.className = "text-sm font-semibold text-teal-300";
+            name.innerText = module.module_name || "Project Module";
+
+            const description = document.createElement("p");
+            description.className = "text-sm text-slate-300 mt-2 leading-relaxed";
+            description.innerText = module.description || "";
+
+            card.append(name, description);
+
+            if (Array.isArray(module.key_features) && module.key_features.length) {
+                const features = document.createElement("ul");
+                features.className = "mt-3 space-y-1";
+
+                module.key_features.forEach(feature => {
+                    const li = document.createElement("li");
+                    li.className = "text-xs text-slate-400";
+                    li.innerText = `• ${feature}`;
+                    features.appendChild(li);
+                });
+
+                card.appendChild(features);
+            }
+
+            section.appendChild(card);
+        });
+
+        container.appendChild(section);
+    };
+
+    const addPrioritizationSection = items => {
+        if (!Array.isArray(items) || items.length === 0) return;
+
+        const section = document.createElement("section");
+        section.className = "space-y-3";
+
+        const heading = document.createElement("h4");
+        heading.className = "text-sm font-bold text-white";
+        heading.innerText = "Feature Prioritization";
+        section.appendChild(heading);
+
+        const grid = document.createElement("div");
+        grid.className = "grid grid-cols-1 md:grid-cols-2 gap-3";
+
+        items.forEach(item => {
+            const card = document.createElement("div");
+            card.className = "p-4 rounded-xl bg-surface-input border border-surface-border";
+
+            const feature = document.createElement("p");
+            feature.className = "text-sm font-semibold text-white";
+            feature.innerText = item.feature || "Feature";
+
+            const priority = document.createElement("span");
+            const priorityValue = item.priority || "Unspecified";
+            const priorityClass = priorityValue === "Essential"
+                ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/20"
+                : priorityValue === "Recommended"
+                    ? "bg-blue-500/10 text-blue-300 border-blue-500/20"
+                    : "bg-amber-500/10 text-amber-300 border-amber-500/20";
+            priority.className = `inline-flex mt-2 px-2 py-1 rounded-md border text-[10px] font-bold ${priorityClass}`;
+            priority.innerText = priorityValue;
+
+            const rationale = document.createElement("p");
+            rationale.className = "text-xs text-slate-400 mt-2 leading-relaxed";
+            rationale.innerText = item.rationale || "";
+
+            card.append(feature, priority, rationale);
+            grid.appendChild(card);
+        });
+
+        section.appendChild(grid);
+        container.appendChild(section);
+    };
+
+    addTextBlock("Problem Statement", scope.problem_statement);
+    addTextBlock("Project Aim", scope.project_aim);
+    addListSection("Project Objectives", scope.project_objectives);
+    addListSection("Included Features", scope.included_features);
+    addListSection("Excluded Features", scope.excluded_features);
+    addListSection("Minimum Viable Product (MVP)", scope.mvp_features);
+    addPrioritizationSection(scope.feature_prioritization);
+    addListSection("Functional Requirements", scope.functional_requirements);
+    addListSection("Non-Functional Requirements", scope.non_functional_requirements);
+    addModuleSection(scope.project_modules);
+    addListSection("Future Enhancements", scope.future_enhancements);
+    addListSection("Technical Dependencies", scope.technical_dependencies);
+    addListSection("Project Deliverables", scope.project_deliverables);
+    addListSection("Assumptions & Constraints", scope.assumptions_and_constraints);
 }
 
 // ============================================================
@@ -2058,6 +2258,14 @@ function getMentoraWorkspaceReply(message) {
 
     return "I can currently guide you through the Mentora workspace and its project-planning workflow. For a project-specific AI conversation, the team's Conversational Mentor API needs to be connected. Try asking about project scope, feasibility, technology stack or timeline.";
 }
+
+
+
+
+
+
+
+
 
 
 

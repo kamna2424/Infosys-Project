@@ -1,7 +1,3 @@
-
-
-
-
 from flask import Flask, render_template, request, jsonify, session
 from flask_cors import CORS
 import json
@@ -40,6 +36,24 @@ with app.app_context():
             with engine.begin() as connection:
                 connection.execute(
                     text("ALTER TABLE users ADD COLUMN about_me TEXT DEFAULT ''")
+                )
+
+        project_columns = {
+            column["name"]
+            for column in inspect(engine).get_columns("project_ideas")
+        }
+        if "project_constraints_json" not in project_columns:
+            with engine.begin() as connection:
+                connection.execute(
+                    text("ALTER TABLE project_ideas ADD COLUMN project_constraints_json TEXT DEFAULT '{}'")
+                )
+
+        # Persist the Scope Definition Agent output so saved projects retain
+        # their full report after refresh or a later sign-in.
+        if "scope_definition_report_json" not in project_columns:
+            with engine.begin() as connection:
+                connection.execute(
+                    text("ALTER TABLE project_ideas ADD COLUMN scope_definition_report_json TEXT DEFAULT '{}'")
                 )
     finally:
         migration_db.close()
@@ -231,6 +245,19 @@ def submit_project_idea():
     title = data.get("title", "").strip()
     domain = data.get("domain", "Computer Science & Engineering")
 
+    # Project-specific constraints belong to this proposal, not the student profile.
+    raw_constraints = data.get("project_constraints") or {}
+    if not isinstance(raw_constraints, dict):
+        raw_constraints = {}
+    project_constraints = {
+        "available_duration": str(raw_constraints.get("available_duration", "")).strip()[:100],
+        "weekly_hours": str(raw_constraints.get("weekly_hours", "")).strip()[:50],
+        "budget_inr": str(raw_constraints.get("budget_inr", "")).strip()[:50],
+        "hardware": str(raw_constraints.get("hardware", "")).strip()[:500],
+        "additional_constraints": str(raw_constraints.get("additional_constraints", "")).strip()[:1000]
+    }
+    project_constraints = {key: value for key, value in project_constraints.items() if value}
+
     if not idea_text:
         return jsonify({
             "success": False,
@@ -250,6 +277,9 @@ def submit_project_idea():
             }), 401
 
         student_profile_dict = user.to_dict()
+        # The orchestrator already passes the profile dictionary to downstream agents.
+        # Attach proposal constraints here to keep the existing orchestrator interface stable.
+        student_profile_dict["project_constraints"] = project_constraints
 
         # Run AI Mentorship Feasibility Engine.
         mentor_result = orchestrator.process_new_project_idea(
@@ -261,6 +291,12 @@ def submit_project_idea():
         feasibility_report = mentor_result["feasibility_report"]
         score = mentor_result["feasibility_score"]
 
+        scope_definition_report = mentor_result.get("scope_definition_report") or {}
+        if hasattr(scope_definition_report, "model_dump"):
+            scope_definition_report = scope_definition_report.model_dump()
+        elif not isinstance(scope_definition_report, dict):
+            scope_definition_report = {}
+
         # Persist project proposal.
         project = ProjectIdea(
             user_id=user.id,
@@ -269,7 +305,9 @@ def submit_project_idea():
             domain=domain,
             status="reviewed",
             feasibility_score=score,
-            feasibility_report_json=json.dumps(feasibility_report)
+            feasibility_report_json=json.dumps(feasibility_report),
+            project_constraints_json=json.dumps(project_constraints),
+            scope_definition_report_json=json.dumps(scope_definition_report)
         )
         db.add(project)
         db.flush()
@@ -283,6 +321,17 @@ def submit_project_idea():
             response_payload=json.dumps(feasibility_report)
         )
         db.add(agent_log)
+
+        if scope_definition_report:
+            scope_agent_log = AgentLog(
+                project_idea_id=project.id,
+                agent_name="Scope Definition Agent",
+                prompt_used=f"Idea: {idea_text} | Domain: {domain}",
+                thought_process="Generated project scope using student profile and project-specific constraints.",
+                response_payload=json.dumps(scope_definition_report)
+            )
+            db.add(scope_agent_log)
+
         db.commit()
 
         return jsonify({
@@ -378,6 +427,10 @@ if __name__ == "__main__":
     print(f" Running on http://127.0.0.1:{port}")
     print("==================================================================\n")
     app.run(host="127.0.0.1", port=port, debug=True)
+
+
+
+
 
 
 

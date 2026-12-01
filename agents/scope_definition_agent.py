@@ -99,8 +99,10 @@ Original project idea:
 Selected domain:
 {domain}
 
-Student profile:
+Student profile (includes project-specific constraints under "project_constraints"):
 {student_profile}
+
+Project-specific constraints must take precedence over generic assumptions. Use the supplied duration, weekly hours, budget, hardware and additional constraints to bound the MVP, dependencies and assumptions. Do not treat missing fields as unlimited resources.
 
 Feasibility assessment:
 {feasibility_report}
@@ -143,6 +145,10 @@ STUDENT-AWARE SCOPE RULES
   recommend a simpler implementation; do not assume proficiency.
 - Consider the student's stated project duration, weekly availability,
   budget, hardware, software, datasets, internet access and compute access.
+- Read the project_constraints object inside the supplied student profile.
+  Treat it as constraints for this specific proposal, not permanent profile data.
+  Explicitly respect available_duration, weekly_hours, budget_inr, hardware
+  and additional_constraints when defining the MVP and dependencies.
 - If any of these details are absent, do not invent values. State important
   unknowns as assumptions or items that must be confirmed.
 - Prefer tools and technologies the student already knows when suitable,
@@ -179,19 +185,9 @@ with exactly one priority:
 - Recommended: useful, but the MVP can work without it.
 - Future Enhancement: defer until after the MVP.
 
-STRICT MVP CONSISTENCY (MANDATORY):
-- Every item in mvp_features MUST correspond to a feature classified as Essential.
-- Never place Recommended or Future Enhancement items in mvp_features.
-- Recommended features must remain optional and must not be required to demonstrate
-  the core working prototype.
-- Future Enhancement items must be deferred and must not appear in the MVP.
-- technical_dependencies must contain only concrete resources genuinely needed
-  for the Essential MVP features. Do not add email, external APIs, cloud services,
-  analytics, or platform integrations unless the original idea requires them.
-- Keep feature names and classifications consistent across all output fields.
-
 The mvp_features list must contain only Essential features.
 The future_enhancements list must contain only deferred enhancements.
+Keep classifications consistent across all output fields.
 
 QUALITY RULES
 
@@ -298,45 +294,81 @@ QUALITY RULES
         self,
         formatted_input: Dict[str, Any]
     ) -> Dict[str, Any]:
-        """Generate a scope with Ollama, then request only missing fields."""
+        """Generate a complete scope with Ollama and validate its content."""
 
         prompt = self.prompt_template.format(**formatted_input)
 
-        payload = {
-            "model": self.ollama_model,
-            "messages": [
-                {
-                    "role": "system",
-                    "content": (
-                        "You are Mentora's academic project scope definition agent. "
-                        "Return one complete JSON object matching the supplied schema. "
-                        "Be specific, student-aware, concise and avoid unnecessary scope expansion. "
-                        "Do not return markdown."
-                    ),
-                },
-                {
-                    "role": "user",
-                    "content": prompt + "\n\nKeep every field concise. Populate all fields. Return JSON only.",
-                },
-            ],
-            "format": ScopeDefinitionSchema.model_json_schema(),
-            "stream": False,
-            "options": {
-                "temperature": 0.1,
-                "num_predict": 1800,
-                "num_ctx": 4096,
-            },
-        }
+        required_list_fields = [
+            "project_objectives",
+            "included_features",
+            "excluded_features",
+            "functional_requirements",
+            "non_functional_requirements",
+            "project_modules",
+            "mvp_features",
+            "future_enhancements",
+            "feature_prioritization",
+            "technical_dependencies",
+            "project_deliverables",
+            "assumptions_and_constraints",
+        ]
 
-        def call_ollama(request_payload: Dict[str, Any]) -> Dict[str, Any]:
+        required_text_fields = ["problem_statement", "project_aim"]
+        last_missing_fields = []
+
+        # A small local model may omit fields. Retry once with explicit
+        # corrective instructions before allowing the caller to use fallback.
+        for attempt in range(2):
+            current_prompt = prompt
+
+            if attempt == 1:
+                current_prompt += """
+
+CORRECTION REQUIRED:
+Your previous response omitted required information or returned empty lists.
+Regenerate the entire JSON object and populate EVERY schema field with
+project-specific, useful content. In particular:
+- technical_dependencies: list concrete required languages, frameworks,
+  tools, hardware, datasets or services. Do not invent unavailable resources.
+- feature_prioritization: classify significant features as Essential,
+  Recommended or Future Enhancement, with a short rationale.
+- mvp_features: include only features classified as Essential.
+- project_modules: provide meaningful module names, descriptions and key features.
+- Keep the MVP realistic for the student's stated skills, budget, hardware and time.
+- Do not add analytics, accounts, external APIs, cloud services or advanced AI
+  unless the original idea requires them.
+Return the complete JSON object only.
+"""
+
+            payload = {
+                "model": self.ollama_model,
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": (
+                            "You are Mentora's academic project scope definition agent. "
+                            "Return one complete JSON object matching the supplied schema. "
+                            "Populate every list field with relevant, non-empty content. "
+                            "Be specific, student-aware and avoid unnecessary scope expansion. "
+                            "Do not return markdown."
+                        ),
+                    },
+                    {"role": "user", "content": current_prompt},
+                ],
+                "format": ScopeDefinitionSchema.model_json_schema(),
+                "stream": False,
+                "options": {"temperature": 0.1},
+            }
+
             request = urllib.request.Request(
                 f"{self.ollama_host}/api/chat",
-                data=json.dumps(request_payload).encode("utf-8"),
+                data=json.dumps(payload).encode("utf-8"),
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
+
             try:
-                with urllib.request.urlopen(request, timeout=240) as response:
+                with urllib.request.urlopen(request, timeout=180) as response:
                     response_data = json.loads(response.read().decode("utf-8"))
             except urllib.error.URLError as exc:
                 raise RuntimeError(
@@ -347,112 +379,39 @@ QUALITY RULES
             content = response_data.get("message", {}).get("content", "")
             if not content:
                 raise ValueError("Ollama returned an empty response.")
+
             try:
                 parsed = json.loads(content)
-            except json.JSONDecodeError as exc:
-                raise ValueError(f"Ollama returned invalid JSON: {exc}") from exc
-            if not isinstance(parsed, dict):
-                raise ValueError("Ollama response must be a JSON object.")
-            return parsed
+                report = ScopeDefinitionSchema.model_validate(parsed)
+            except Exception as exc:
+                raise ValueError(
+                    f"Ollama returned invalid structured scope data: {exc}"
+                ) from exc
 
-        # First generation: ask for the complete scope.
-        parsed = call_ollama(payload)
-        report = ScopeDefinitionSchema.model_validate(parsed)
-        result = report.model_dump()
+            result = report.model_dump()
+            last_missing_fields = [
+                field for field in required_list_fields if not result.get(field)
+            ]
+            last_missing_fields.extend(
+                field for field in required_text_fields
+                if not isinstance(result.get(field), str)
+                or not result[field].strip()
+            )
 
-        # Some small local models omit complex list fields. Request only those
-        # fields instead of generating the entire project scope a second time.
-        missing_fields = [
-            field for field in ("feature_prioritization", "technical_dependencies")
-            if not result.get(field)
-        ]
+            if not last_missing_fields:
+                return result
 
-        if missing_fields:
             print(
-                "INFO: Asking Ollama to complete only these missing fields: "
-                f"{missing_fields}"
+                "WARNING: Ollama returned empty or missing required fields: "
+                f"{last_missing_fields}"
             )
+            if attempt == 0:
+                print("Retrying Ollama with stronger completion instructions...")
 
-            field_instructions = []
-            if "feature_prioritization" in missing_fields:
-                field_instructions.append(
-                    '"feature_prioritization": an array of objects, each with '
-                    '"feature", "priority" (Essential, Recommended, or Future Enhancement), '
-                    'and "rationale". Include 4-6 project-specific features. '
-                    'Only core MVP features should be Essential.'
-                )
-            if "technical_dependencies" in missing_fields:
-                field_instructions.append(
-                    '"technical_dependencies": an array of 3-6 concise, project-specific '
-                    'software, hardware, dataset, library, or service dependencies. '
-                    'Do not list generic instructions; do not invent unavailable resources.'
-                )
-
-            completion_prompt = (
-                "Complete only the missing fields for this academic project scope.\n"
-                f"Project idea: {formatted_input['idea_text']}\n"
-                f"Domain: {formatted_input['domain']}\n"
-                f"Student profile: {formatted_input['student_profile']}\n"
-                f"Existing scope summary: {json.dumps({k: result.get(k) for k in ('problem_statement', 'project_aim', 'mvp_features', 'project_modules')}, ensure_ascii=False)}\n\n"
-                "Return a JSON object containing ONLY these keys, with no markdown:\n"
-                + "\n".join(field_instructions)
-            )
-
-            completion_payload = {
-                "model": self.ollama_model,
-                "messages": [
-                    {
-                        "role": "system",
-                        "content": (
-                            "Return valid JSON only. Include every requested key. "
-                            "Do not repeat or rewrite fields that were not requested."
-                        ),
-                    },
-                    {"role": "user", "content": completion_prompt},
-                ],
-                "format": "json",
-                "stream": False,
-                "options": {
-                    "temperature": 0.1,
-                    "num_predict": 500,
-                    "num_ctx": 4096,
-                },
-            }
-
-            completion = call_ollama(completion_payload)
-
-            if "feature_prioritization" in missing_fields:
-                raw_priorities = completion.get("feature_prioritization", [])
-                if isinstance(raw_priorities, list):
-                    result["feature_prioritization"] = [
-                        PrioritizedFeature.model_validate(item).model_dump()
-                        for item in raw_priorities
-                    ]
-
-            if "technical_dependencies" in missing_fields:
-                raw_dependencies = completion.get("technical_dependencies", [])
-                if isinstance(raw_dependencies, list):
-                    result["technical_dependencies"] = [
-                        str(item).strip() for item in raw_dependencies
-                        if str(item).strip()
-                    ]
-
-        # Validate the final merged report. Keep the remaining schema fields
-        # intact from the first generation.
-        final_report = ScopeDefinitionSchema.model_validate(result)
-        final_result = final_report.model_dump()
-
-        still_missing = [
-            field for field in ("feature_prioritization", "technical_dependencies")
-            if not final_result.get(field)
-        ]
-        if still_missing:
-            raise ValueError(
-                "Ollama could not complete required fields: "
-                f"{still_missing}"
-            )
-
-        return final_result
+        raise ValueError(
+            "Ollama did not produce a complete scope after two attempts. "
+            f"Incomplete fields: {last_missing_fields}"
+        )
 
     # -----------------------------------------------------
     # 6. LOCAL RULE-BASED FALLBACK
@@ -600,47 +559,7 @@ QUALITY RULES
         return report.model_dump()
 
     # -----------------------------------------------------
-    # 7. OUTPUT CONSISTENCY VALIDATION
-    # -----------------------------------------------------
-
-    def _enforce_scope_consistency(self, scope_data: Dict[str, Any]) -> Dict[str, Any]:
-        """Ensure the MVP contains only features marked Essential."""
-        report = ScopeDefinitionSchema.model_validate(scope_data)
-        result = report.model_dump()
-
-        priorities = result.get("feature_prioritization", []) or []
-        essential_features = [
-            item["feature"].strip()
-            for item in priorities
-            if isinstance(item, dict)
-            and item.get("priority") == "Essential"
-            and isinstance(item.get("feature"), str)
-            and item["feature"].strip()
-        ]
-        deferred_features = [
-            item["feature"].strip()
-            for item in priorities
-            if isinstance(item, dict)
-            and item.get("priority") == "Future Enhancement"
-            and isinstance(item.get("feature"), str)
-            and item["feature"].strip()
-        ]
-
-        if priorities:
-            # Use the Essential feature names as the authoritative MVP list.
-            result["mvp_features"] = list(dict.fromkeys(essential_features))
-
-            # Ensure deferred features are represented in future_enhancements.
-            existing_future = result.get("future_enhancements", []) or []
-            result["future_enhancements"] = list(dict.fromkeys(
-                [item for item in existing_future if isinstance(item, str) and item.strip()]
-                + deferred_features
-            ))
-
-        return ScopeDefinitionSchema.model_validate(result).model_dump()
-
-    # -----------------------------------------------------
-    # 8. PUBLIC AGENT METHOD
+    # 7. PUBLIC AGENT METHOD
     # -----------------------------------------------------
 
     def define_scope(
@@ -667,29 +586,29 @@ QUALITY RULES
             try:
                 result = self._analyze_with_gemini(formatted_input)
                 print("SUCCESS: Gemini generated the project scope.")
-                return self._enforce_scope_consistency(result)
+                return result
             except Exception as gemini_error:
                 print(f"WARNING: Gemini scope generation failed: {gemini_error}")
                 print("Trying local Ollama model...")
                 try:
                     result = self._analyze_with_ollama(formatted_input)
                     print(f"SUCCESS: Ollama ({self.ollama_model}) generated the project scope.")
-                    return self._enforce_scope_consistency(result)
+                    return result
                 except Exception as ollama_error:
                     print(f"WARNING: Ollama scope generation failed: {ollama_error}")
                     print("Using rule-based local fallback...")
-                    return self._enforce_scope_consistency(self._analyze_locally(formatted_input))
+                    return self._analyze_locally(formatted_input)
 
         # Explicit local AI mode: Ollama first, then rule-based fallback.
         if self.mode in {"local_ai", "ollama"}:
             try:
                 result = self._analyze_with_ollama(formatted_input)
                 print(f"SUCCESS: Ollama ({self.ollama_model}) generated the project scope.")
-                return self._enforce_scope_consistency(result)
+                return result
             except Exception as ollama_error:
                 print(f"WARNING: Ollama scope generation failed: {ollama_error}")
                 print("Using rule-based local fallback...")
-                return self._enforce_scope_consistency(self._analyze_locally(formatted_input))
+                return self._analyze_locally(formatted_input)
 
         # Explicit rule-based mode.
         return self._analyze_locally(formatted_input)
