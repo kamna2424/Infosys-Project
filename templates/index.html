@@ -268,30 +268,19 @@
             </div>
           </div>
 
-          <!-- Technical Skills -->
+          <!-- Technical skill assessment topics -->
           <div class="space-y-2 pt-2">
-            <label class="block text-xs font-bold uppercase tracking-wider text-brand-300 font-mono">
-              Your Technical Skills <span class="text-slate-400 font-normal lowercase">(click suggestions or type your own)</span>
-            </label>
-            <div class="flex gap-2">
-              <input type="text" id="onboard-custom-skill" placeholder="Type a skill (e.g. PyTorch, React, SQL) & press Add" class="flex-1 bg-surface-input border border-surface-border rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
-              <button type="button" onclick="addOnboardSkill()" class="px-4 py-2 bg-brand-600 hover:bg-brand-500 text-white rounded-xl text-xs font-semibold">Add</button>
+            <div>
+              <label class="block text-xs font-bold uppercase tracking-wider text-brand-300 font-mono">
+                Technical Skills to Assess
+              </label>
+              <p class="mt-1 text-[11px] text-slate-400">
+                Search and choose up to eight skills for one assessment. Your answers measure your current level in each one.
+              </p>
             </div>
-            
-            <!-- Selected skills chip bag -->
-            <div id="onboard-skills-bag" class="min-h-[40px] p-2 rounded-xl bg-surface-input/70 border border-surface-border flex flex-wrap gap-1.5">
-              <!-- Dynamically populated -->
-            </div>
-
-            <div class="flex flex-wrap gap-1 text-[10px]">
-              <span class="text-slate-400 py-0.5">Quick add:</span>
-              <span onclick="toggleOnboardPresetSkill('Python')" class="cursor-pointer px-2 py-0.5 rounded bg-surface-border hover:bg-slate-700 text-slate-300">+ Python</span>
-              <span onclick="toggleOnboardPresetSkill('PyTorch')" class="cursor-pointer px-2 py-0.5 rounded bg-surface-border hover:bg-slate-700 text-slate-300">+ PyTorch</span>
-              <span onclick="toggleOnboardPresetSkill('React')" class="cursor-pointer px-2 py-0.5 rounded bg-surface-border hover:bg-slate-700 text-slate-300">+ React</span>
-              <span onclick="toggleOnboardPresetSkill('OpenCV')" class="cursor-pointer px-2 py-0.5 rounded bg-surface-border hover:bg-slate-700 text-slate-300">+ OpenCV</span>
-              <span onclick="toggleOnboardPresetSkill('SQL')" class="cursor-pointer px-2 py-0.5 rounded bg-surface-border hover:bg-slate-700 text-slate-300">+ SQL</span>
-              <span onclick="toggleOnboardPresetSkill('Flask / FastAPI')" class="cursor-pointer px-2 py-0.5 rounded bg-surface-border hover:bg-slate-700 text-slate-300">+ Flask / FastAPI</span>
-            </div>
+            <input id="onboard-skills-search" type="search" placeholder="Search skills, frameworks, AI/ML…" class="w-full bg-surface-input border border-surface-border rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-500">
+            <div id="onboard-skills-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs"></div>
+            <p id="onboard-skills-count" class="text-[11px] text-slate-500">Choose at least one topic.</p>
           </div>
 
           <!-- Academic Interests -->
@@ -315,7 +304,7 @@
           <!-- Submit button -->
           <div class="pt-4">
             <button type="submit" class="w-full py-3.5 px-4 rounded-xl font-bold text-xs text-white bg-gradient-to-r from-brand-600 via-indigo-600 to-teal-500 hover:from-brand-500 hover:to-teal-400 shadow-xl shadow-brand-500/25 transition-all">
-              Save Profile & Enter My Studio
+              Save Profile & Continue to Skill Assessment
             </button>
           </div>
 
@@ -328,10 +317,10 @@
     <!-- VIEW 3: STUDENT BESPOKE WORKSPACE/STUDIO   -->
     <!-- (The customized space for the student)     -->
     <!-- ========================================== -->
-    <div id="view-student-studio" class="hidden space-y-8">
+    <div id="view-student-studio" class="hidden space-y-6">
       
       <!-- Student Studio Personal Header -->
-      <div class="bg-gradient-to-r from-surface-card via-brand-950 to-surface-card rounded-3xl border border-surface-border p-6 sm:p-8 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-6">
+      <div class="bg-gradient-to-r from-surface-card via-brand-950 to-surface-card rounded-3xl border border-surface-border p-5 sm:p-7 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-5">
         <div class="space-y-2">
           <div class="inline-flex items-center space-x-2 text-xs text-teal-400 font-medium">
             <i class="fa-solid fa-compass"></i>
@@ -344,9 +333,11 @@
             B.Tech Computer Science & Engineering • Apex Tech
           </p>
 
-          <!-- Current Student Skill Badges -->
-          <div id="studio-skills-summary" class="pt-2 flex flex-wrap gap-1.5">
-            <!-- Populated via JS -->
+          <div class="pt-2 flex flex-wrap items-center gap-2">
+            <p id="studio-skills-summary" class="text-xs text-slate-400">Skill assessment status</p>
+            <a href="/skill-assessment" class="px-3 py-1.5 rounded-lg bg-brand-600/20 border border-brand-500/30 text-brand-200 text-[11px] font-semibold hover:bg-brand-600/40 transition-colors">
+              View Skill Assessment
+            </a>
           </div>
         </div>
 
@@ -359,11 +350,11 @@
       </div>
 
       <!-- Studio Work Grid: Submit New Idea & Mentor Review -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 xl:gap-6 items-start">
         
         <!-- Left Column: Submit New Project Idea (5 cols) -->
-        <div class="lg:col-span-5 space-y-6">
-          <div class="bg-surface-card rounded-2xl border border-surface-border p-6 shadow-xl">
+        <div class="lg:col-span-8 space-y-5">
+          <div class="bg-surface-card rounded-2xl border border-surface-border p-5 sm:p-6 shadow-xl">
             <div class="flex items-center space-x-2.5 pb-4 border-b border-surface-border">
               <div class="w-8 h-8 rounded-lg bg-teal-500/10 text-teal-400 flex items-center justify-center font-bold text-sm border border-teal-500/20">
                 <i class="fa-solid fa-lightbulb"></i>
@@ -441,30 +432,31 @@
                   <i class="fa-solid fa-paper-plane"></i>
                   <span>Submit Idea to AI Mentor</span>
                 </button>
+                <p id="studio-submit-status" class="hidden mt-3 text-xs text-slate-300" role="status" aria-live="polite"></p>
               </div>
             </form>
           </div>
 
-          <!-- My Project Portfolio / Past Submissions -->
-          <div class="bg-surface-card rounded-2xl border border-surface-border p-5 shadow-lg">
-            <div class="flex items-center justify-between mb-3">
-              <h4 class="text-xs font-semibold text-slate-300 uppercase tracking-wider flex items-center space-x-2">
-                <i class="fa-solid fa-folder-closed text-slate-400"></i>
-                <span>My Submitted Project Ideas</span>
-              </h4>
-              <span id="studio-ideas-count" class="text-[10px] px-2 py-0.5 rounded-full bg-surface-border text-slate-300 font-mono">0</span>
-            </div>
-            <div id="studio-ideas-list" class="space-y-2.5 max-h-64 overflow-y-auto pr-1">
-              <div class="text-center py-6 text-xs text-slate-500">
-                You haven't submitted any ideas yet. Write your first concept above!
-              </div>
-            </div>
-          </div>
-
         </div>
 
-        <!-- Right Column: AI Mentor Response Studio Experience (7 cols) -->
-        <div class="lg:col-span-7">
+        <aside class="lg:col-span-4 lg:sticky lg:top-24">
+          <div class="bg-surface-card rounded-2xl border border-surface-border p-4 sm:p-5 shadow-lg">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-xs font-semibold text-slate-200 uppercase tracking-wider flex items-center gap-2">
+                <i class="fa-solid fa-folder-closed text-teal-400"></i>
+                <span>My Submitted Ideas</span>
+              </h3>
+              <span id="studio-ideas-count" class="text-[10px] px-2 py-0.5 rounded-full bg-surface-border text-slate-300 font-mono">0</span>
+            </div>
+            <p class="text-[11px] text-slate-400 mb-3">Select an idea to open its latest agent results.</p>
+            <div id="studio-ideas-list" class="space-y-2.5 max-h-[70vh] overflow-y-auto pr-1">
+              <div class="text-center py-6 text-xs text-slate-500">Your submitted ideas will appear here.</div>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Legacy response markup stays hidden; new reviews open on their own page. -->
+        <div class="hidden">
           
           <!-- Thinking animation -->
           <div id="studio-mentor-thinking" class="hidden bg-surface-card rounded-2xl border border-brand-500/40 p-8 shadow-xl text-center space-y-4">
@@ -778,6 +770,20 @@
     </div>
   </div>
 
+
+  <!-- First-login skill assessment prompt -->
+  <div id="skill-assessment-prompt" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="skill-assessment-prompt-title">
+    <div class="bg-surface-card border border-surface-border rounded-3xl max-w-md w-full p-7 shadow-2xl space-y-4 text-center">
+      <div class="w-12 h-12 rounded-2xl bg-teal-500/10 text-teal-300 border border-teal-500/20 flex items-center justify-center mx-auto text-xl">
+        <i class="fa-solid fa-code"></i>
+      </div>
+      <h2 id="skill-assessment-prompt-title" class="font-display text-xl font-bold text-white">Complete your skill assessment</h2>
+      <p class="text-sm text-slate-300">Your selected technical topics are ready. Take a short assessment before using your project workspace.</p>
+      <button type="button" onclick="startSkillAssessment()" class="w-full py-3 rounded-xl font-bold text-sm text-white bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500">
+        Start Skill Assessment
+      </button>
+    </div>
+  </div>
 
   <!-- ========================================== -->
   <!-- EDIT PROFILE MODAL (Inside user workspace) -->

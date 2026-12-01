@@ -32,8 +32,9 @@ class Config:
     ]
     
     COMMON_SKILLS = [
-        "Python", "JavaScript", "React", "Node.js", "Django", "Flask",
+        "Python", "Java", "JavaScript", "TypeScript", "C", "C++", "SQL",
+        "AI Fundamentals", "Machine Learning", "React", "Node.js", "Django", "Flask",
         "FastAPI", "PyTorch", "TensorFlow", "Scikit-Learn", "OpenCV",
-        "SQL", "PostgreSQL", "MongoDB", "Docker", "Git", "REST APIs",
+        "PostgreSQL", "MongoDB", "Docker", "Git", "REST APIs",
         "LangChain", "Vector Databases", "Prompt Engineering"
     ]

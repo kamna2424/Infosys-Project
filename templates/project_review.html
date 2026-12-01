@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ project.title }} • Project Review • Mentora</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: {
+      colors: {
+        brand: { 200: "#B8DBFF", 500: "#2563EB", 600: "#1D4ED8", 950: "#0A122E" },
+        surface: { card: "#131B2E", dark: "#0A0F1D", border: "#1E293B", input: "#0E1626" }
+      },
+      fontFamily: { sans: ['"Plus Jakarta Sans"', "sans-serif"], display: ["Outfit", "sans-serif"] }
+    } } };
+  </script>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body class="bg-surface-dark text-slate-100 min-h-screen antialiased">
+  {% set report = project.feasibility_report or {} %}
+  <header class="border-b border-surface-border px-5 py-4">
+    <div class="max-w-5xl mx-auto flex items-center justify-between gap-4">
+      <a href="/" class="font-display text-lg font-extrabold text-white">Mentora<span class="text-teal-400">.</span></a>
+      <a href="/" class="text-xs text-brand-200 hover:text-white">← Back to project dashboard</a>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-5 py-8 space-y-6">
+    <section class="rounded-2xl border border-brand-500/30 bg-gradient-to-r from-teal-950/70 to-indigo-950/60 p-6 sm:p-8 space-y-3">
+      <p class="text-[10px] uppercase tracking-widest text-teal-300 font-bold">Latest agent results · {{ project.created_at }}</p>
+      <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+        <div>
+          <h1 class="font-display text-2xl sm:text-3xl font-extrabold text-white">{{ project.title }}</h1>
+          <p class="text-sm text-slate-300 mt-2">{{ project.domain }}</p>
+        </div>
+        <div class="rounded-xl border border-teal-400/30 bg-teal-500/10 px-4 py-3 sm:text-right">
+          <p class="text-[10px] uppercase tracking-wide text-slate-400">Feasibility rating</p>
+          <p class="text-2xl font-display font-extrabold text-teal-300">{{ project.feasibility_score }}%</p>
+          <p class="text-xs text-slate-300">{{ report.get('feasibility_verdict', 'Reviewed') }}</p>
+        </div>
+      </div>
+      <p class="text-sm text-slate-200">{{ project.raw_description }}</p>
+    </section>
+
+    <section class="rounded-2xl border border-surface-border bg-surface-card p-5 sm:p-6 space-y-3">
+      <div class="flex items-center gap-3">
+        <span class="text-2xl" aria-hidden="true">🚀</span>
+        <div>
+          <p class="text-[10px] uppercase tracking-wider text-teal-300 font-bold">Mentor kickoff</p>
+          <h2 class="font-display text-xl font-bold text-white">{{ report.get('welcome_banner', "Let's start working on it!") }}</h2>
+        </div>
+      </div>
+      <div>
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-brand-200 mb-2">Academic problem formulation</h3>
+        <p class="rounded-xl bg-surface-input border border-surface-border p-4 text-sm leading-relaxed text-slate-200">{{ report.get('problem_formulation', project.raw_description) }}</p>
+      </div>
+    </section>
+
+    <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <article class="rounded-2xl border border-surface-border bg-surface-card p-5 space-y-3">
+        <h2 class="text-sm font-bold text-emerald-300">Your applicable skills</h2>
+        {% if report.get('matched_skills') %}
+          <ul class="list-disc pl-5 space-y-1 text-sm text-slate-300">{% for item in report.get('matched_skills', []) %}<li>{{ item }}</li>{% endfor %}</ul>
+        {% else %}<p class="text-sm text-slate-400">No matching skills were identified in this review.</p>{% endif %}
+      </article>
+      <article class="rounded-2xl border border-surface-border bg-surface-card p-5 space-y-3">
+        <h2 class="text-sm font-bold text-amber-300">Recommended skills to learn</h2>
+        {% if report.get('recommended_skills_to_learn') %}
+          <ul class="list-disc pl-5 space-y-1 text-sm text-slate-300">{% for item in report.get('recommended_skills_to_learn', []) %}<li>{{ item }}</li>{% endfor %}</ul>
+        {% else %}<p class="text-sm text-slate-400">No additional learning topics were listed.</p>{% endif %}
+      </article>
+    </section>
+
+    <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <article class="rounded-2xl border border-surface-border bg-surface-card p-5 space-y-3">
+        <h2 class="text-sm font-bold text-white">Key considerations</h2>
+        <ul class="list-disc pl-5 space-y-1 text-sm text-slate-300">{% for item in report.get('key_assumptions_and_constraints', []) %}<li>{{ item }}</li>{% endfor %}</ul>
+      </article>
+      <article class="rounded-2xl border border-surface-border bg-surface-card p-5 space-y-3">
+        <h2 class="text-sm font-bold text-white">Immediate action plan</h2>
+        <ol class="list-decimal pl-5 space-y-1 text-sm text-slate-300">{% for item in report.get('immediate_action_items', []) %}<li>{{ item }}</li>{% endfor %}</ol>
+      </article>
+    </section>
+
+    <section class="rounded-2xl border border-brand-500/30 bg-brand-950/40 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div>
+        <h2 class="font-bold text-white">Milestone &amp; Timeline Plan</h2>
+        <p class="text-xs text-slate-400 mt-1">{{ report.get('next_milestone_preview', 'Open the dedicated page for the project plan.') }}</p>
+      </div>
+      <a href="/project/{{ project.id }}/timeline" class="inline-flex justify-center px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-xs font-semibold text-white">Open project timeline →</a>
+    </section>
+  </main>
+</body>
+</html>
