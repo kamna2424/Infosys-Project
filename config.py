@@ -14,6 +14,7 @@ class Config:
     # AGENT_MODE can be: "local" (deterministic/heuristic fallback), "ollama", "openai", "gemini"
     AGENT_MODE = os.environ.get("AGENT_MODE", "local")
     LLM_MODEL = os.environ.get("LLM_MODEL", "local-feasibility-v1")
+    GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
     
     # Academic Preset Data
     DOMAINS = [
