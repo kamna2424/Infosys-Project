@@ -14,21 +14,21 @@ class User(Base):
     name = Column(String(120), nullable=False)
     email = Column(String(120), unique=True, nullable=False)
     password_hash = Column(String(255), nullable=False)
-    
+
     # Academic Qualifications & Profile Details
     degree = Column(String(120), default="")
     department = Column(String(120), default="")
     semester = Column(String(50), default="")
     institution = Column(String(150), default="")
     roll_number = Column(String(50), default="")
-    
+
     # Skills, Interests, Achievements stored as JSON strings
     interests_json = Column(Text, default="[]")
     skills_json = Column(Text, default="[]")
     skill_profile_json = Column(Text, default="{}")
     skill_report_json = Column(Text, default="{}")
     achievements = Column(Text, default="")
-    
+
     profile_completed = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.utcnow)
 
@@ -42,7 +42,6 @@ class User(Base):
         if not self.password_hash:
             return False
         return check_password_hash(self.password_hash, password)
-
     @property
     def interests(self):
         try:
@@ -118,13 +117,15 @@ class ProjectIdea(Base):
     title = Column(String(200), nullable=False)
     raw_description = Column(Text, nullable=False)
     domain = Column(String(150), nullable=False)
-    
+
     status = Column(String(50), default="reviewed")
     feasibility_score = Column(Integer, default=0)
     feasibility_report_json = Column(Text, default="{}")
     scope_json = Column(Text, nullable=True)
     timeline_json = Column(Text, nullable=True)
-    
+    technology_stack_report_json = Column(Text, default="{}")
+    technology_stack_status = Column(String(50), default="not_started")
+
     created_at = Column(DateTime, default=datetime.utcnow)
 
     # Relationships
@@ -164,6 +165,20 @@ class ProjectIdea(Base):
     def timeline(self, value):
         self.timeline_json = json.dumps(value) if isinstance(value, dict) else None
 
+    @property
+    def technology_stack_report(self):
+        try:
+            return json.loads(
+                self.technology_stack_report_json or "{}"
+            )
+        except (TypeError, ValueError):
+            return {}
+
+    @technology_stack_report.setter
+    def technology_stack_report(self, value):
+        self.technology_stack_report_json = json.dumps(
+            value if isinstance(value, dict) else {}
+        )
     def to_dict(self):
         return {
             "id": self.id,
@@ -179,6 +194,8 @@ class ProjectIdea(Base):
             "feasibility_report": self.feasibility_report,
             "scope": self.scope,
             "timeline": self.timeline,
+            "technology_stack_report": self.technology_stack_report,
+            "technology_stack_status": self.technology_stack_status or "not_started",
             "created_at": self.created_at.strftime("%b %d, %Y - %H:%M") if self.created_at else ""
         }
 

@@ -607,20 +607,75 @@
           <div id="studio-feasibility-result" class="hidden space-y-5"></div>
         </div>
 
-        <!-- TAB 2: TECH STACK AGENT (INTENTIONALLY EMPTY / RESERVED) -->
-        <div id="agent-panel-techstack" class="hidden">
-          <div class="bg-surface-card border border-dashed border-surface-border rounded-2xl p-12 text-center space-y-3">
-            <div class="w-14 h-14 rounded-2xl bg-surface-input border border-surface-border text-slate-400 flex items-center justify-center mx-auto text-xl">
-              <i class="fa-solid fa-cubes"></i>
-            </div>
-            <span class="inline-block text-[10px] uppercase tracking-widest px-3 py-1 rounded-full bg-slate-800 text-slate-300 font-semibold">Reserved Slot</span>
-            <h3 class="text-lg font-display font-bold text-white">Tech Stack Agent</h3>
-            <p class="text-xs text-slate-400 max-w-md mx-auto">
-              This tab is intentionally left empty and reserved for the Technology Stack Recommendation Agent.
-            </p>
-          </div>
-        </div>
+             <!-- TAB 2: TECHNOLOGY STACK AGENT -->
+        <div id="agent-panel-techstack" class="hidden space-y-5">
 
+          <div class="bg-surface-card border border-surface-border rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+
+            <div>
+              <h3 class="text-base font-bold text-white">
+                Technology Stack Agent
+              </h3>
+
+              <p class="text-xs text-slate-400 mt-0.5">
+                Generates personalized technology recommendations,
+                skill gap analysis and learning resources.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              id="btn-generate-techstack"
+              onclick="generateActiveProjectTechnologyStack()"
+              class="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-xs font-bold text-white transition-colors shrink-0">
+              Generate Technology Stack
+            </button>
+
+          </div>
+
+          <!-- Empty state -->
+          <div id="techstack-empty"
+               class="bg-surface-card border border-dashed border-surface-border rounded-2xl p-10 text-center space-y-3">
+
+            <i class="fa-solid fa-cubes text-3xl text-teal-400"></i>
+
+            <h3 class="text-sm font-bold text-white">
+              Discover your ideal technology stack
+            </h3>
+
+            <p class="text-xs text-slate-400">
+              Generate recommendations based on your project,
+              existing skills and academic requirements.
+            </p>
+
+          </div>
+
+          <!-- Loading state -->
+          <div id="techstack-loading"
+               class="hidden bg-surface-card border border-surface-border rounded-2xl p-10 text-center space-y-3">
+
+            <i class="fa-solid fa-spinner fa-spin text-2xl text-teal-400"></i>
+
+            <p class="text-sm text-white">
+              Analyzing your project and recommending technologies...
+            </p>
+
+            <p class="text-xs text-slate-400">
+              Evaluating skills, compatibility and learning requirements.
+            </p>
+
+          </div>
+
+          <!-- Error message -->
+          <div id="techstack-error"
+               class="hidden rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-300">
+          </div>
+
+          <!-- Generated report -->
+          <div id="techstack-result" class="hidden space-y-5">
+          </div>
+
+        </div>
         <!-- TAB 3: SCOPE DEFINITION AGENT -->
         <div id="agent-panel-scope" class="hidden space-y-5">
           <div class="bg-surface-card border border-surface-border rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
