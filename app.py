@@ -581,7 +581,114 @@ def project_scope(project_id):
     finally:
         db.close()
 
+@app.route("/api/project/<int:project_id>/technology-stack", methods=["GET", "POST"])
+def project_technology_stack(project_id):
+    """Retrieve or generate a technology stack report."""
 
+    db = SessionLocal()
+
+    try:
+        user = get_session_user(db)
+
+        if not user:
+            return jsonify({
+                "success": False,
+                "error": "Please sign in to access this project."
+            }), 401
+
+        project = db.query(ProjectIdea).filter_by(
+            id=project_id,
+            user_id=user.id
+        ).first()
+
+        if not project:
+            return jsonify({
+                "success": False,
+                "error": "Project not found."
+            }), 404
+
+        # Retrieve previously saved report
+        if request.method == "GET":
+            saved_report = project.technology_stack_report
+
+            if not saved_report:
+                return jsonify({
+                    "success": False,
+                    "error": "No technology stack report has been generated yet."
+                }), 404
+
+            return jsonify({
+                "success": True,
+                "technology_stack_report": saved_report,
+                "technology_stack_status": project.technology_stack_status
+            })
+
+        # Prepare student profile
+        student_profile = {
+            "degree": user.degree,
+            "department": user.department,
+            "semester": user.semester,
+            "institution": user.institution,
+            "skills": user.skills,
+            "interests": user.interests
+        }
+
+        # Generate technology stack report
+        try:
+            technology_report = orchestrator.create_technology_stack(
+                idea_text=project.raw_description,
+                domain=project.domain,
+                student_profile=student_profile,
+                feasibility_report=project.feasibility_report,
+                scope_report=project.scope or {}
+            )
+
+        except Exception:
+            app.logger.exception("Technology Stack Agent failed")
+
+            if not project.technology_stack_report:
+                project.technology_stack_status = "failed"
+                db.commit()
+
+            return jsonify({
+                "success": False,
+                "error": "Unable to generate technology stack. Please try again."
+            }), 502
+
+        # Save generated report
+        project.technology_stack_report = technology_report
+        project.technology_stack_status = "completed"
+
+        # Record agent activity
+        db.add(AgentLog(
+            project_idea_id=project.id,
+            agent_name="Technology Stack Agent",
+            prompt_used=f"Project: {project.title} | Domain: {project.domain}",
+            thought_process="Generated structured technology recommendations using skill gap analysis and learning effort estimation tools.",
+            response_payload=json.dumps(technology_report)
+        ))
+
+        db.commit()
+        db.refresh(project)
+
+        return jsonify({
+            "success": True,
+            "technology_stack_report": technology_report,
+            "technology_stack_status": "completed",
+            "project": project.to_dict()
+        })
+
+    except Exception:
+        db.rollback()
+        app.logger.exception("Failed to load or generate technology stack")
+
+        return jsonify({
+            "success": False,
+            "error": "Unable to process technology stack request."
+        }), 500
+
+    finally:
+        db.close()
 @app.route("/api/project/my-ideas", methods=["GET"])
 def get_user_ideas():
     db = SessionLocal()

@@ -34,6 +34,15 @@ def init_db():
             connection.execute(
                 text("ALTER TABLE project_ideas ADD COLUMN timeline_json TEXT")
             )
+        if "technology_stack_report_json" not in project_columns:
+            connection.execute(
+                text("ALTER TABLE project_ideas ADD COLUMN technology_stack_report_json TEXT DEFAULT '{}'")
+            )
+
+        if "technology_stack_status" not in project_columns:
+            connection.execute(
+                text("ALTER TABLE project_ideas ADD COLUMN technology_stack_status VARCHAR(50) DEFAULT 'not_started'")
+            )
         if "scope_json" not in project_columns:
             connection.execute(
                 text("ALTER TABLE project_ideas ADD COLUMN scope_json TEXT")

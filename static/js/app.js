@@ -922,9 +922,10 @@ function switchAgentTab(tab) {
     }
   });
 
-  if (tab === "feasibility") renderFeasibilityTab();
-  if (tab === "scope") renderScopeTab();
-  if (tab === "timeline") renderTimelineTab();
+if (tab === "feasibility") renderFeasibilityTab();
+if (tab === "techstack") renderTechnologyStackTab();
+if (tab === "scope") renderScopeTab();
+if (tab === "timeline") renderTimelineTab();
 }
 
 function loadStudioPreset(presetId) {
@@ -1487,4 +1488,275 @@ async function loadFacultyData() {
   } catch (err) {
     console.error(err);
   }
+}
+// ==========================================
+// TECHNOLOGY STACK AGENT
+// ==========================================
+
+const technologyStackPending = new Set();
+
+function renderTechnologyStackTab() {
+  const active = getActiveProject();
+
+  const btn = document.getElementById("btn-generate-techstack");
+  const empty = document.getElementById("techstack-empty");
+  const loading = document.getElementById("techstack-loading");
+  const error = document.getElementById("techstack-error");
+  const result = document.getElementById("techstack-result");
+
+  loading.classList.add("hidden");
+  error.classList.add("hidden");
+  result.classList.add("hidden");
+  empty.classList.remove("hidden");
+  result.replaceChildren();
+
+  if (!active) {
+    btn.disabled = true;
+    btn.innerText = "Submit an Idea First";
+    return;
+  }
+
+  if (technologyStackPending.has(active.id)) {
+    btn.disabled = true;
+    btn.innerText = "Generating...";
+    empty.classList.add("hidden");
+    loading.classList.remove("hidden");
+    return;
+  }
+
+  btn.disabled = false;
+
+  const report = active.technology_stack_report;
+
+  if (report && Object.keys(report).length > 0) {
+    btn.innerText = "Regenerate Technology Stack";
+    empty.classList.add("hidden");
+    result.classList.remove("hidden");
+
+    renderTechnologyStackReport(report);
+  } else {
+    btn.innerText = "Generate Technology Stack";
+  }
+}
+
+
+async function generateActiveProjectTechnologyStack() {
+  const active = getActiveProject();
+
+  if (!active || technologyStackPending.has(active.id)) return;
+
+  const projectId = active.id;
+  let errorMessage = "";
+
+  technologyStackPending.add(projectId);
+  renderTechnologyStackTab();
+
+  try {
+    const res = await fetch(
+      `/api/project/${projectId}/technology-stack`,
+      { method: "POST" }
+    );
+
+    const data = await res.json();
+
+    if (!res.ok || !data.success || !data.technology_stack_report) {
+      throw new Error(
+        data.error || "Technology stack generation failed."
+      );
+    }
+
+    const project = studentProjects.find(
+      (p) => p.id === projectId
+    );
+
+    if (project) {
+      project.technology_stack_report =
+        data.technology_stack_report;
+
+      project.technology_stack_status =
+        data.technology_stack_status;
+    }
+
+  } catch (err) {
+    console.error(err);
+
+    errorMessage =
+      err.message || "Unable to generate technology stack.";
+
+  } finally {
+    technologyStackPending.delete(projectId);
+
+    if (getActiveProject()?.id === projectId &&
+        activeAgentTab === "techstack") {
+
+      renderTechnologyStackTab();
+
+      if (errorMessage) {
+        const error = document.getElementById("techstack-error");
+        error.textContent = errorMessage;
+        error.classList.remove("hidden");
+      }
+    }
+  }
+}
+
+
+function renderTechnologyStackReport(report) {
+  const container = document.getElementById("techstack-result");
+
+  container.replaceChildren();
+
+  function element(tag, classes, content) {
+    const el = document.createElement(tag);
+    el.className = classes;
+
+    if (content !== undefined && content !== null) {
+      el.textContent = String(content);
+    }
+
+    return el;
+  }
+
+  function card(title) {
+    const box = element(
+      "div",
+      "bg-surface-card border border-surface-border rounded-2xl p-5 space-y-3"
+    );
+
+    box.appendChild(
+      element("h4", "text-sm font-bold text-teal-300", title)
+    );
+
+    return box;
+  }
+
+  function listCard(title, items) {
+    const box = card(title);
+
+    const list = element(
+      "ul",
+      "list-disc pl-5 space-y-2 text-xs text-slate-300"
+    );
+
+    if (Array.isArray(items) && items.length) {
+      items.forEach(item => {
+        list.appendChild(element("li", "", item));
+      });
+    } else {
+      list.appendChild(element("li", "", "None reported."));
+    }
+
+    box.appendChild(list);
+    return box;
+  }
+
+  // Project summary
+  const summary = card("Project Overview");
+
+  summary.appendChild(
+    element(
+      "p",
+      "text-sm text-slate-300 leading-relaxed",
+      report.project_summary || ""
+    )
+  );
+
+  summary.appendChild(
+    element(
+      "p",
+      "text-xs font-bold text-amber-300",
+      `Estimated Complexity: ${report.estimated_complexity || "Not specified"}`
+    )
+  );
+
+  container.appendChild(summary);
+
+  // Recommended technologies
+  const stack = card("Recommended Technology Stack");
+
+  const grid = element(
+    "div",
+    "grid grid-cols-1 md:grid-cols-2 gap-3"
+  );
+
+  (report.recommended_stack || []).forEach(item => {
+
+    const tech = element(
+      "div",
+      "bg-surface-input border border-surface-border rounded-xl p-4 space-y-2"
+    );
+
+    tech.appendChild(
+      element("p", "text-xs uppercase text-slate-400", item.component)
+    );
+
+    tech.appendChild(
+      element("h5", "text-base font-bold text-white", item.technology)
+    );
+
+    tech.appendChild(
+      element("p", "text-xs text-slate-300 leading-relaxed", item.reason)
+    );
+
+    tech.appendChild(
+      element(
+        "p",
+        "text-xs text-amber-300",
+        `Difficulty: ${item.difficulty || "Not specified"}`
+      )
+    );
+
+    if (item.alternatives?.length) {
+      tech.appendChild(
+        element(
+          "p",
+          "text-xs text-slate-400",
+          `Alternatives: ${item.alternatives.join(", ")}`
+        )
+      );
+    }
+
+    grid.appendChild(tech);
+  });
+
+  stack.appendChild(grid);
+  container.appendChild(stack);
+
+  // Skill analysis
+  const skills = element(
+    "div",
+    "grid grid-cols-1 md:grid-cols-2 gap-4"
+  );
+
+  skills.appendChild(
+    listCard("Matched Skills", report.matched_skills)
+  );
+
+  skills.appendChild(
+    listCard("Skill Gaps", report.skill_gaps)
+  );
+
+  container.appendChild(skills);
+
+  // Learning and compatibility
+  container.appendChild(
+    listCard("Learning Resources", report.learning_resources)
+  );
+
+  container.appendChild(
+    listCard("Compatibility Notes", report.compatibility_notes)
+  );
+
+  // Overall reasoning
+  const reasoning = card("Overall Recommendation");
+
+  reasoning.appendChild(
+    element(
+      "p",
+      "text-xs text-slate-300 leading-relaxed",
+      report.overall_reasoning || ""
+    )
+  );
+
+  container.appendChild(reasoning);
 }

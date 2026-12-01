@@ -12,6 +12,7 @@ from google import genai
 from google.genai import types
 
 from .feasibility_agent import FeasibilityAgent
+from .technology_stack_agent import TechnologyStackAgent
 from .timeline_agent import TimelineAgent, TimelinePlan
 from .skill_analysis_agent import SkillAnalysisAgent
 
@@ -24,7 +25,7 @@ class AgentOrchestrator:
         self.feasibility_agent = FeasibilityAgent(mode=mode)
         self.timeline_agent = TimelineAgent()
         self.skill_analysis_agent = SkillAnalysisAgent()
-
+        self.technology_stack_agent = None
     def _build_fast_client(self, api_key: str) -> genai.Client:
         return genai.Client(
             api_key=api_key,
@@ -213,7 +214,27 @@ Requirements:
                 last_error = err
 
         raise ValueError(f"Scope Definition Agent failed: {last_error}")
+    def create_technology_stack(
+        self,
+        idea_text: str,
+        domain: str,
+        student_profile: Dict[str, Any],
+        feasibility_report=None,
+        scope_report=None
+    ) -> Dict[str, Any]:
 
+        if self.technology_stack_agent is None:
+            self.technology_stack_agent = TechnologyStackAgent(
+                mode="gemini"
+            )
+
+        return self.technology_stack_agent.recommend_stack(
+            idea_text=idea_text,
+            domain=domain,
+            student_profile=student_profile,
+            feasibility_report=feasibility_report or {},
+            scope_report=scope_report or {}
+        )
     def process_new_project_idea(
         self,
         idea_text: str,
