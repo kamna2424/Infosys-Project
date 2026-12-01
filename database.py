@@ -29,10 +29,14 @@ def init_db():
         for column in inspect(engine).get_columns("project_ideas")
     }
 
-    if "timeline_json" not in project_columns:
-        with engine.begin() as connection:
+    with engine.begin() as connection:
+        if "timeline_json" not in project_columns:
             connection.execute(
                 text("ALTER TABLE project_ideas ADD COLUMN timeline_json TEXT")
+            )
+        if "scope_json" not in project_columns:
+            connection.execute(
+                text("ALTER TABLE project_ideas ADD COLUMN scope_json TEXT")
             )
 
     user_columns = {
@@ -41,28 +45,13 @@ def init_db():
     }
 
     with engine.begin() as connection:
-        if "skill_assessment_completed" not in user_columns:
+        if "skill_profile_json" not in user_columns:
             connection.execute(
-                text(
-                    "ALTER TABLE users ADD COLUMN "
-                    "skill_assessment_completed BOOLEAN NOT NULL DEFAULT 0"
-                )
+                text("ALTER TABLE users ADD COLUMN skill_profile_json TEXT DEFAULT '{}'")
             )
-
-        if "skill_assessment_json" not in user_columns:
+        if "skill_report_json" not in user_columns:
             connection.execute(
-                text(
-                    "ALTER TABLE users ADD COLUMN "
-                    "skill_assessment_json TEXT NOT NULL DEFAULT '{}'"
-                )
-            )
-
-        if "skill_assessment_quiz_json" not in user_columns:
-            connection.execute(
-                text(
-                    "ALTER TABLE users ADD COLUMN "
-                    "skill_assessment_quiz_json TEXT NOT NULL DEFAULT '{}'"
-                )
+                text("ALTER TABLE users ADD COLUMN skill_report_json TEXT DEFAULT '{}'")
             )
 
     print("[Database] Schema verified and tables created.")

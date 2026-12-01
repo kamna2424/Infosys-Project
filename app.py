@@ -1,6 +1,5 @@
 from flask import Flask, abort, render_template, request, jsonify, session
 from flask_cors import CORS
-from datetime import datetime
 import json
 import os
 
@@ -8,14 +7,12 @@ from config import Config
 from database import init_db, SessionLocal
 from models import User, ProjectIdea, AgentLog
 from agents.orchestrator import AgentOrchestrator
-from agents.skill_assessment import SkillAssessmentAgent, MAX_ASSESSMENT_TOPICS
 
 app = Flask(__name__, static_folder="static", template_folder="templates")
 app.config.from_object(Config)
 CORS(app)
 
 orchestrator = AgentOrchestrator(mode=Config.AGENT_MODE)
-skill_assessment_agent = SkillAssessmentAgent()
 
 with app.app_context():
     init_db()
@@ -29,75 +26,41 @@ def get_session_user(db):
     return db.query(User).filter_by(id=user_id).first()
 
 
-def assessed_skill_context(user):
-    """Format measured results for the existing academic agents."""
-    assessment = user.skill_assessment
-    areas = assessment.get("areas", []) if isinstance(assessment, dict) else []
-    return [
-        f"{area['topic']} ({area['level']}, {area.get('score_percent', 0)}% assessed)"
-        for area in areas
-        if isinstance(area, dict)
-        and area.get("topic")
-        and area.get("level")
-    ]
-
-
-def normalize_assessment_topics(topics):
-    """Accept only configured assessment topics and return their canonical names."""
-    if not isinstance(topics, list):
-        raise ValueError("Choose one or more technical skills to assess.")
-
-    available = {skill.casefold(): skill for skill in Config.COMMON_SKILLS}
-    selected = []
+def normalize_skill_profile(data: dict) -> tuple[dict, list[str]]:
+    """Normalize categorized skills and return (skill_profile, flattened_skills)."""
+    categories = ("languages", "frameworks", "tools", "technologies")
+    normalized = {}
+    flattened = []
     seen = set()
-    for topic in topics:
-        if not isinstance(topic, str):
-            continue
-        canonical = available.get(topic.strip().casefold())
-        if not canonical:
-            raise ValueError("Choose skills from the available assessment list.")
-        if canonical.casefold() not in seen:
-            selected.append(canonical)
-            seen.add(canonical.casefold())
 
-    if not selected:
-        raise ValueError("Choose at least one technical skill to assess.")
-    if len(selected) > MAX_ASSESSMENT_TOPICS:
-        raise ValueError(
-            f"Choose no more than {MAX_ASSESSMENT_TOPICS} skills per assessment."
-        )
-    return selected
+    for cat in categories:
+        raw_items = data.get(cat, [])
+        if isinstance(raw_items, str):
+            raw_items = [part.strip() for part in raw_items.split(",")]
+        elif not isinstance(raw_items, list):
+            raw_items = []
+
+        cat_items = []
+        cat_seen = set()
+        for item in raw_items:
+            if not isinstance(item, str):
+                continue
+            val = item.strip()
+            if val and val.casefold() not in cat_seen:
+                cat_items.append(val)
+                cat_seen.add(val.casefold())
+            if val and val.casefold() not in seen:
+                flattened.append(val)
+                seen.add(val.casefold())
+        normalized[cat] = cat_items
+
+    normalized["notes"] = str(data.get("notes", "") or "").strip()
+    return normalized, flattened
 
 
 @app.route("/")
 def index():
     return render_template("index.html")
-
-
-@app.route("/skill-assessment")
-def skill_assessment_page():
-    """Show the signed-in student's separate skill assessment page."""
-    db = SessionLocal()
-    try:
-        user = get_session_user(db)
-        if not user or user.role != "student" or not user.profile_completed:
-            abort(401)
-        return render_template("skill_assessment.html", quiz_mode=False)
-    finally:
-        db.close()
-
-
-@app.route("/skill-assessment/quiz")
-def skill_assessment_quiz_page():
-    """Show generated assessment questions on their own page."""
-    db = SessionLocal()
-    try:
-        user = get_session_user(db)
-        if not user or user.role != "student" or not user.profile_completed:
-            abort(401)
-        return render_template("skill_assessment.html", quiz_mode=True)
-    finally:
-        db.close()
 
 
 @app.route("/project/<int:project_id>/review")
@@ -149,114 +112,6 @@ def get_system_config():
         "domains": Config.DOMAINS,
         "common_skills": Config.COMMON_SKILLS
     })
-
-
-@app.route("/api/skill-assessment/status", methods=["GET"])
-def skill_assessment_status():
-    db = SessionLocal()
-    try:
-        user = get_session_user(db)
-        if not user or user.role != "student":
-            return jsonify({"success": False, "error": "Student sign-in required."}), 401
-
-        pending_quiz = user.skill_assessment_quiz
-        return jsonify({
-            "success": True,
-            "topics": user.skills,
-            "completed": bool(user.skill_assessment_completed),
-            "assessment": user.skill_assessment,
-            "quiz": (
-                skill_assessment_agent.public_quiz(pending_quiz)
-                if pending_quiz.get("questions") else None
-            ),
-        })
-    finally:
-        db.close()
-
-
-@app.route("/api/skill-assessment/generate", methods=["POST"])
-def generate_skill_assessment():
-    db = SessionLocal()
-    try:
-        user = get_session_user(db)
-        if not user or user.role != "student":
-            return jsonify({"success": False, "error": "Student sign-in required."}), 401
-        if not user.profile_completed:
-            return jsonify({"success": False, "error": "Complete your profile first."}), 400
-
-        data = request.get_json() or {}
-        try:
-            topics = normalize_assessment_topics(data.get("topics", user.skills))
-            quiz = skill_assessment_agent.generate_quiz(topics)
-        except ValueError as error:
-            return jsonify({"success": False, "error": str(error)}), 400
-        except Exception:
-            app.logger.exception("Gemini failed to generate the skill assessment")
-            return jsonify({
-                "success": False,
-                "error": "The AI could not create the assessment right now. Check the Gemini API key and try again.",
-            }), 502
-
-        user.skills = topics
-        user.skill_assessment_quiz = quiz
-        user.skill_assessment_completed = False
-        db.commit()
-        db.refresh(user)
-
-        return jsonify({
-            "success": True,
-            "quiz": skill_assessment_agent.public_quiz(quiz),
-        })
-    except Exception:
-        db.rollback()
-        app.logger.exception("Failed to save the generated skill assessment")
-        return jsonify({"success": False, "error": "Unable to save the assessment."}), 500
-    finally:
-        db.close()
-
-
-@app.route("/api/skill-assessment/submit", methods=["POST"])
-def submit_skill_assessment():
-    db = SessionLocal()
-    try:
-        user = get_session_user(db)
-        if not user or user.role != "student":
-            return jsonify({"success": False, "error": "Student sign-in required."}), 401
-
-        quiz = user.skill_assessment_quiz
-        if not quiz.get("questions"):
-            return jsonify({
-                "success": False,
-                "error": "Generate an assessment before submitting answers.",
-            }), 400
-
-        data = request.get_json() or {}
-        try:
-            result = skill_assessment_agent.grade_quiz(quiz, data.get("answers"))
-        except ValueError as error:
-            return jsonify({"success": False, "error": str(error)}), 400
-
-        review = result.pop("review")
-        result["completed_at"] = datetime.utcnow().isoformat()
-        result["model"] = quiz.get("model", skill_assessment_agent.model)
-        user.skill_assessment = result
-        user.skill_assessment_completed = True
-        user.skill_assessment_quiz = {}
-        db.commit()
-        db.refresh(user)
-
-        return jsonify({
-            "success": True,
-            "assessment": result,
-            "review": review,
-            "user": user.to_dict(),
-        })
-    except Exception:
-        db.rollback()
-        app.logger.exception("Failed to save the skill assessment result")
-        return jsonify({"success": False, "error": "Unable to save your results."}), 500
-    finally:
-        db.close()
 
 
 # --- Authentication Routes ---
@@ -387,11 +242,12 @@ def profile_api():
 
             if "interests" in data:
                 user.interests = data["interests"]
-            if "skills" in data:
-                try:
-                    user.skills = normalize_assessment_topics(data["skills"])
-                except ValueError as error:
-                    return jsonify({"success": False, "error": str(error)}), 400
+            if "skill_profile" in data and isinstance(data["skill_profile"], dict):
+                skill_profile, flat_skills = normalize_skill_profile(data["skill_profile"])
+                user.skill_profile = skill_profile
+                user.skills = flat_skills
+            elif "skills" in data:
+                user.skills = data["skills"]
             if "achievements" in data:
                 user.achievements = data["achievements"]
 
@@ -409,6 +265,80 @@ def profile_api():
             "success": True,
             "user": user.to_dict()
         })
+    finally:
+        db.close()
+
+
+# --- Skill Assessment Hub ---
+@app.route("/api/skills/save", methods=["POST"])
+def save_skill_profile():
+    db = SessionLocal()
+    try:
+        user = get_session_user(db)
+        if not user:
+            return jsonify({"success": False, "error": "Please sign in first."}), 401
+
+        data = request.get_json() or {}
+        skill_profile, flat_skills = normalize_skill_profile(data)
+        user.skill_profile = skill_profile
+        user.skills = flat_skills
+        db.commit()
+        db.refresh(user)
+
+        return jsonify({
+            "success": True,
+            "message": "Skills saved successfully.",
+            "user": user.to_dict(),
+        })
+    except Exception as error:
+        db.rollback()
+        return jsonify({"success": False, "error": str(error)}), 500
+    finally:
+        db.close()
+
+
+@app.route("/api/skills/report", methods=["POST"])
+def generate_skill_report():
+    db = SessionLocal()
+    try:
+        user = get_session_user(db)
+        if not user:
+            return jsonify({"success": False, "error": "Please sign in first."}), 401
+
+        data = request.get_json() or {}
+        skill_profile, flat_skills = normalize_skill_profile(data)
+        if not flat_skills:
+            return jsonify({
+                "success": False,
+                "error": "Add at least one programming language, framework, tool, or technology before generating a report.",
+            }), 400
+
+        user.skill_profile = skill_profile
+        user.skills = flat_skills
+
+        report = orchestrator.analyze_skills(
+            student_profile=user.to_dict(),
+            skill_profile=skill_profile,
+        )
+        user.skill_report = report
+        db.commit()
+        db.refresh(user)
+
+        return jsonify({
+            "success": True,
+            "skill_report": report,
+            "user": user.to_dict(),
+        })
+    except ValueError as error:
+        db.rollback()
+        return jsonify({"success": False, "error": str(error)}), 400
+    except Exception:
+        db.rollback()
+        app.logger.exception("Failed to generate skill assessment report")
+        return jsonify({
+            "success": False,
+            "error": "Unable to generate the skill assessment report right now.",
+        }), 500
     finally:
         db.close()
 
@@ -439,14 +369,7 @@ def submit_project_idea():
                 "error": "Please sign in before submitting an idea."
             }), 401
 
-        if user.role == "student" and not user.skill_assessment_completed:
-            return jsonify({
-                "success": False,
-                "error": "Complete your skill assessment before submitting a project idea."
-            }), 403
-
         student_profile_dict = user.to_dict()
-        student_profile_dict["skills"] = assessed_skill_context(user)
 
         # Run AI mentorship feasibility engine.
         mentor_result = orchestrator.process_new_project_idea(
@@ -522,12 +445,6 @@ def project_timeline(project_id):
                 "error": "Project not found."
             }), 404
 
-        if request.method == "POST" and not user.skill_assessment_completed:
-            return jsonify({
-                "success": False,
-                "error": "Complete your skill assessment before generating a timeline."
-            }), 403
-
         if request.method == "GET":
             saved_timeline = project.timeline
 
@@ -552,7 +469,7 @@ def project_timeline(project_id):
                 "raw_description": project.raw_description,
                 "domain": project.domain,
                 "feasibility_report": project.feasibility_report,
-                "student_skills": assessed_skill_context(user),
+                "student_skills": user.skills,
             })
         except ValueError as error:
             return jsonify({
@@ -571,9 +488,11 @@ def project_timeline(project_id):
         ))
 
         db.commit()
+        db.refresh(project)
         return jsonify({
             "success": True,
-            "timeline": timeline
+            "timeline": timeline,
+            "project": project.to_dict(),
         })
 
     except Exception:
@@ -582,6 +501,82 @@ def project_timeline(project_id):
         return jsonify({
             "success": False,
             "error": "Unable to load or create the timeline."
+        }), 500
+    finally:
+        db.close()
+
+
+@app.route("/api/project/<int:project_id>/scope", methods=["GET", "POST"])
+def project_scope(project_id):
+    """Read or generate project scope via the untouched Scope Definition Agent."""
+    db = SessionLocal()
+    try:
+        user = get_session_user(db)
+        if not user:
+            return jsonify({
+                "success": False,
+                "error": "Please sign in to access this project."
+            }), 401
+
+        project = db.query(ProjectIdea).filter_by(
+            id=project_id,
+            user_id=user.id
+        ).first()
+
+        if not project:
+            return jsonify({
+                "success": False,
+                "error": "Project not found."
+            }), 404
+
+        if request.method == "GET":
+            saved_scope = project.scope
+            if not saved_scope:
+                return jsonify({
+                    "success": False,
+                    "error": "No scope definition has been generated yet."
+                }), 404
+            return jsonify({
+                "success": True,
+                "scope": saved_scope
+            })
+
+        try:
+            scope = orchestrator.create_scope(
+                project=project.to_dict(),
+                student_skills=user.skills,
+            )
+        except ValueError as error:
+            return jsonify({"success": False, "error": str(error)}), 400
+        except Exception as error:
+            app.logger.exception("Scope Definition Agent failed")
+            return jsonify({
+                "success": False,
+                "error": f"Scope Definition Agent error: {error}"
+            }), 502
+
+        project.scope = scope
+        db.add(AgentLog(
+            project_idea_id=project.id,
+            agent_name="Scope Definition Agent",
+            prompt_used=f"Project: {project.title} | Domain: {project.domain}",
+            thought_process="Generated and validated structured project scope via Scope Definition Agent.",
+            response_payload=json.dumps(scope),
+        ))
+        db.commit()
+        db.refresh(project)
+
+        return jsonify({
+            "success": True,
+            "scope": scope,
+            "project": project.to_dict(),
+        })
+    except Exception:
+        db.rollback()
+        app.logger.exception("Failed to load or create project scope")
+        return jsonify({
+            "success": False,
+            "error": "Unable to load or create project scope."
         }), 500
     finally:
         db.close()

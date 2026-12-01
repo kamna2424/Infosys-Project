@@ -1,16 +1,34 @@
 // Mentora - Application State
 let currentUser = null;
 let systemConfig = null;
-let onboardSkills = [];
 let onboardInterests = [];
+let editProfileInterests = [];
 let authMode = "login"; // 'login' or 'signup'
-let activeTimelineProjectId = null;
+
+let activeWorkspaceTab = "dashboard"; // 'dashboard' | 'skills' | 'studio' | 'profile'
+let activeAgentTab = "feasibility"; // 'feasibility' | 'techstack' | 'scope' | 'timeline'
+let studentProjects = [];
+let activeProjectId = null;
+
+const SKILL_CATEGORIES = ["languages", "frameworks", "tools", "technologies"];
+const HUB_PRESETS = {
+  languages: ["Python", "Java", "JavaScript", "TypeScript", "C", "C++", "SQL"],
+  frameworks: ["Flask", "FastAPI", "Django", "React", "Node.js", "PyTorch", "TensorFlow", "Scikit-Learn", "OpenCV"],
+  tools: ["Git", "Docker", "PostgreSQL", "MongoDB", "SQLite", "Linux"],
+  technologies: ["Machine Learning", "Deep Learning", "LangChain", "Vector Databases", "REST APIs", "Prompt Engineering", "IoT"]
+};
+let skillHubState = {
+  languages: [],
+  frameworks: [],
+  tools: [],
+  technologies: [],
+  notes: ""
+};
 
 document.addEventListener("DOMContentLoaded", async () => {
   await loadSystemConfig();
   await checkCurrentUser();
 
-  // Character counter
   const descEl = document.getElementById("studio-idea-description");
   if (descEl) {
     descEl.addEventListener("input", (e) => {
@@ -18,11 +36,21 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (counter) counter.innerText = `${e.target.value.length} / 400 chars`;
     });
   }
-  const skillsSearch = document.getElementById("onboard-skills-search");
-  if (skillsSearch) skillsSearch.addEventListener("input", renderOnboardSkillsGrid);
+
+  SKILL_CATEGORIES.forEach((cat) => {
+    const input = document.getElementById(`hub-input-${cat}`);
+    if (input) {
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          addHubSkill(cat);
+        }
+      });
+    }
+  });
 });
 
-// Load System Config (domains, preset skills)
+// --- System Config ---
 async function loadSystemConfig() {
   try {
     const res = await fetch("/api/config");
@@ -38,8 +66,8 @@ function populateDomainDropdowns() {
   const select = document.getElementById("studio-idea-domain");
   if (!select) return;
 
-  select.innerHTML = "";
-  systemConfig.domains.forEach(d => {
+  select.replaceChildren();
+  systemConfig.domains.forEach((d) => {
     const opt = document.createElement("option");
     opt.value = d;
     opt.innerText = d;
@@ -47,103 +75,69 @@ function populateDomainDropdowns() {
   });
 }
 
-// Check Current Logged-in User
+// --- Session & Main View Routing ---
 async function checkCurrentUser() {
   try {
     const res = await fetch("/api/auth/current-user");
     const data = await res.json();
-    if (data.success && data.user) {
-      currentUser = data.user;
-    } else {
-      currentUser = null;
-    }
-    renderApplicationView();
+    currentUser = data.success && data.user ? data.user : null;
   } catch (err) {
     console.error("User check error:", err);
     currentUser = null;
-    renderApplicationView();
   }
+  renderApplicationView();
 }
 
-// Router & View Renderer
 function renderApplicationView() {
   const landingView = document.getElementById("view-landing");
   const onboardingView = document.getElementById("view-onboarding");
   const studentStudioView = document.getElementById("view-student-studio");
   const facultyView = document.getElementById("view-faculty-workspace");
 
+  const navLandingLinks = document.getElementById("nav-landing-links");
   const navLoggedOut = document.getElementById("nav-logged-out");
   const navLoggedIn = document.getElementById("nav-logged-in");
-  const assessmentPrompt = document.getElementById("skill-assessment-prompt");
 
-  // Hide all main views first
   landingView.classList.add("hidden");
   onboardingView.classList.add("hidden");
   studentStudioView.classList.add("hidden");
   facultyView.classList.add("hidden");
 
   if (!currentUser) {
-    // 1. Not logged in: Show public landing page
     landingView.classList.remove("hidden");
     navLoggedOut.classList.remove("hidden");
     navLoggedIn.classList.add("hidden");
-    if (assessmentPrompt) {
-      assessmentPrompt.classList.add("hidden");
-      assessmentPrompt.classList.remove("flex");
-    }
+    if (navLandingLinks) navLandingLinks.classList.remove("hidden");
     return;
   }
 
-  // 2. Logged in: Update navbar
   navLoggedOut.classList.add("hidden");
   navLoggedIn.classList.remove("hidden");
-  
+  if (navLandingLinks) navLandingLinks.classList.add("hidden");
+
   const displayName = currentUser.name.split(" ")[0] || currentUser.name;
   document.getElementById("nav-user-display-name").innerText = displayName;
   document.getElementById("nav-user-avatar").innerText = currentUser.name.charAt(0).toUpperCase();
-  document.getElementById("nav-user-role-badge").innerText = currentUser.role === "faculty" ? "Faculty Advisor" : "Student";
+  document.getElementById("nav-user-role-badge").innerText =
+    currentUser.role === "faculty" ? "Faculty Advisor" : "Student";
 
-  // Check role and onboarding state
   if (currentUser.role === "faculty") {
-    // Faculty space
     facultyView.classList.remove("hidden");
-    if (assessmentPrompt) {
-      assessmentPrompt.classList.add("hidden");
-      assessmentPrompt.classList.remove("flex");
-    }
     loadFacultyData();
-  } else {
-    // Student
-    if (!currentUser.profile_completed) {
-      // Step: Must complete profile first
-      onboardingView.classList.remove("hidden");
-      initOnboardingForm();
-      if (assessmentPrompt) {
-        assessmentPrompt.classList.add("hidden");
-        assessmentPrompt.classList.remove("flex");
-      }
-    } else {
-      // Student Studio
-      studentStudioView.classList.remove("hidden");
-      initStudentStudio();
-      if (assessmentPrompt) {
-        if (!currentUser.skill_assessment_completed) {
-          assessmentPrompt.classList.remove("hidden");
-          assessmentPrompt.classList.add("flex");
-        } else {
-          assessmentPrompt.classList.add("hidden");
-          assessmentPrompt.classList.remove("flex");
-        }
-      }
-    }
+    return;
   }
+
+  if (!currentUser.profile_completed) {
+    onboardingView.classList.remove("hidden");
+    initOnboardingForm();
+    return;
+  }
+
+  studentStudioView.classList.remove("hidden");
+  initStudentWorkspace();
 }
 
-function startSkillAssessment() {
-  window.location.href = "/skill-assessment";
-}
-
-// --- Auth Modal Logic ---
+// --- Auth Modal ---
 function openAuthModal(mode = "login") {
   authMode = mode;
   switchAuthTab(mode);
@@ -196,7 +190,6 @@ function handleRoleRadioChange() {
 
 async function handleAuthSubmit(e) {
   e.preventDefault();
-
   const email = document.getElementById("auth-email").value.trim();
   const password = document.getElementById("auth-password").value.trim();
 
@@ -220,7 +213,6 @@ async function handleAuthSubmit(e) {
       alert("Network error logging in.");
     }
   } else {
-    // Sign up
     const name = document.getElementById("auth-name").value.trim();
     const role = document.querySelector('input[name="auth-role"]:checked').value;
 
@@ -249,128 +241,86 @@ async function handleLogout() {
   try {
     await fetch("/api/auth/logout", { method: "POST" });
     currentUser = null;
+    studentProjects = [];
+    activeProjectId = null;
+    activeWorkspaceTab = "dashboard";
     renderApplicationView();
   } catch (err) {
     console.error(err);
   }
 }
 
-// --- Onboarding Flow ---
+// --- Immediate Academic & Personal Onboarding ---
 function initOnboardingForm() {
   if (!currentUser) return;
-
   document.getElementById("onboard-name").value = currentUser.name || "";
   document.getElementById("onboard-degree").value = currentUser.degree || "";
   document.getElementById("onboard-dept").value = currentUser.department || "";
   document.getElementById("onboard-semester").value = currentUser.semester || "";
+  document.getElementById("onboard-institution").value = currentUser.institution || "";
   document.getElementById("onboard-roll").value = currentUser.roll_number || "";
   document.getElementById("onboard-achievements").value = currentUser.achievements || "";
 
-  const allowedSkills = (systemConfig && systemConfig.common_skills) || [];
-  onboardSkills = (currentUser.skills || [])
-    .filter(skill => allowedSkills.includes(skill))
-    .slice(0, 8);
   onboardInterests = [...(currentUser.interests || [])];
-
-  renderOnboardSkillsGrid();
-  renderOnboardInterestsGrid();
+  renderInterestCheckboxes("onboard-interests-grid", onboardInterests, (domain) => {
+    onboardInterests = toggleInList(onboardInterests, domain);
+    initOnboardingInterestsOnly();
+  });
 }
 
-function renderOnboardSkillsGrid() {
-  const grid = document.getElementById("onboard-skills-grid");
+function initOnboardingInterestsOnly() {
+  renderInterestCheckboxes("onboard-interests-grid", onboardInterests, (domain) => {
+    onboardInterests = toggleInList(onboardInterests, domain);
+    initOnboardingInterestsOnly();
+  });
+}
+
+function renderInterestCheckboxes(containerId, selectedList, onToggle) {
+  const grid = document.getElementById(containerId);
   if (!grid || !systemConfig) return;
   grid.replaceChildren();
 
-  const query = (document.getElementById("onboard-skills-search")?.value || "").trim().toLowerCase();
-  (systemConfig.common_skills || []).filter(skill => skill.toLowerCase().includes(query)).forEach(skill => {
-    const checked = onboardSkills.includes(skill);
+  (systemConfig.domains || []).forEach((domain) => {
+    const isChecked = selectedList.includes(domain);
     const label = document.createElement("label");
-    label.className = `flex items-center gap-2 p-2.5 rounded-xl border transition-colors cursor-pointer ${
-      checked
+    label.className = `flex items-center space-x-2 p-2.5 rounded-xl border transition-all cursor-pointer ${
+      isChecked
         ? "bg-brand-500/15 border-brand-500/40 text-brand-200"
         : "bg-surface-input border-surface-border text-slate-400 hover:border-slate-700"
     }`;
 
     const input = document.createElement("input");
     input.type = "checkbox";
-    input.value = skill;
-    input.checked = checked;
+    input.value = domain;
+    input.checked = isChecked;
     input.className = "rounded border-slate-700 text-brand-500 focus:ring-0";
-    input.addEventListener("change", () => toggleOnboardSkill(skill));
+    input.addEventListener("change", () => onToggle(domain));
 
-    const text = document.createElement("span");
-    text.className = "text-xs font-medium";
-    text.innerText = skill;
+    const span = document.createElement("span");
+    span.className = "truncate text-[11px] font-medium";
+    span.innerText = domain;
 
-    label.append(input, text);
-    grid.appendChild(label);
-  });
-
-  const count = document.getElementById("onboard-skills-count");
-  if (count) {
-    count.innerText = `${onboardSkills.length} of 8 topics selected. Choose at least one.`;
-  }
-}
-
-function toggleOnboardSkill(skill) {
-  if (onboardSkills.includes(skill)) {
-    onboardSkills = onboardSkills.filter(item => item !== skill);
-  } else if (onboardSkills.length < 8) {
-    onboardSkills.push(skill);
-  } else {
-    alert("Choose no more than eight topics for one assessment.");
-  }
-  renderOnboardSkillsGrid();
-}
-
-function renderOnboardInterestsGrid() {
-  const grid = document.getElementById("onboard-interests-grid");
-  if (!grid || !systemConfig) return;
-  grid.innerHTML = "";
-
-  systemConfig.domains.forEach(d => {
-    const isChecked = onboardInterests.includes(d);
-    const label = document.createElement("label");
-    label.className = `flex items-center space-x-2 p-2.5 rounded-xl border transition-all cursor-pointer ${
-      isChecked 
-        ? "bg-brand-500/15 border-brand-500/40 text-brand-200" 
-        : "bg-surface-input border-surface-border text-slate-400 hover:border-slate-700"
-    }`;
-    label.innerHTML = `
-      <input type="checkbox" value="${d}" ${isChecked ? 'checked' : ''} onchange="toggleOnboardInterest('${d}')" class="rounded border-slate-700 text-brand-500 focus:ring-0">
-      <span class="truncate text-[11px] font-medium">${d}</span>
-    `;
+    label.append(input, span);
     grid.appendChild(label);
   });
 }
 
-function toggleOnboardInterest(d) {
-  if (onboardInterests.includes(d)) {
-    onboardInterests = onboardInterests.filter(item => item !== d);
-  } else {
-    onboardInterests.push(d);
-  }
-  renderOnboardInterestsGrid();
+function toggleInList(list, item) {
+  return list.includes(item) ? list.filter((i) => i !== item) : [...list, item];
 }
 
 async function handleOnboardingSubmit(e) {
   e.preventDefault();
-
   const payload = {
     name: document.getElementById("onboard-name").value.trim(),
     degree: document.getElementById("onboard-degree").value.trim(),
     department: document.getElementById("onboard-dept").value.trim(),
     semester: document.getElementById("onboard-semester").value.trim(),
+    institution: document.getElementById("onboard-institution").value.trim(),
     roll_number: document.getElementById("onboard-roll").value.trim(),
     achievements: document.getElementById("onboard-achievements").value.trim(),
-    skills: onboardSkills,
     interests: onboardInterests
   };
-
-  if (onboardSkills.length === 0) {
-    alert("Choose at least one technical skill to assess.");
-    return;
-  }
 
   try {
     const res = await fetch("/api/user/profile", {
@@ -381,6 +331,7 @@ async function handleOnboardingSubmit(e) {
     const data = await res.json();
     if (data.success) {
       currentUser = data.user;
+      activeWorkspaceTab = "dashboard";
       renderApplicationView();
     } else {
       alert(data.error || "Failed to save profile.");
@@ -391,23 +342,589 @@ async function handleOnboardingSubmit(e) {
   }
 }
 
-// --- Student Studio Logic ---
-function initStudentStudio() {
+// --- 4-Option Student Workspace ---
+async function initStudentWorkspace() {
   if (!currentUser) return;
+  syncSkillHubFromUser();
+  initProfileForm();
+  await loadUserIdeas();
+  switchWorkspaceTab(activeWorkspaceTab);
+}
 
-  document.getElementById("studio-student-name").innerText = currentUser.name;
-  document.getElementById("studio-student-degree-line").innerText = 
-    `${currentUser.degree || 'Degree Program'} • ${currentUser.department || 'Department'} • ${currentUser.institution || 'Institution'}`;
+function switchWorkspaceTab(tab) {
+  activeWorkspaceTab = tab;
+  const tabs = ["dashboard", "skills", "studio", "profile"];
+  tabs.forEach((name) => {
+    const btn = document.getElementById(`ws-nav-${name}`);
+    const panel = document.getElementById(`ws-panel-${name}`);
+    const isActive = name === tab;
+    if (panel) panel.classList.toggle("hidden", !isActive);
+    if (btn) {
+      btn.className = isActive
+        ? "flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-xs font-bold bg-gradient-to-r from-brand-600 to-indigo-600 text-white shadow-md shadow-brand-500/20 transition-all"
+        : "flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-xs font-semibold text-slate-300 bg-surface-input/60 hover:bg-slate-800 hover:text-white border border-surface-border transition-all";
+    }
+  });
 
-  const assessmentSummary = document.getElementById("studio-skills-summary");
-  if (assessmentSummary) {
-    const assessment = currentUser.skill_assessment || {};
-    assessmentSummary.innerText = currentUser.skill_assessment_completed
-      ? `Assessment complete · ${assessment.score_percent || 0}% overall · ${(assessment.topics || []).join(", ")}`
-      : "Skill assessment required before submitting project ideas.";
+  if (tab === "dashboard") {
+    renderDashboard();
+  } else if (tab === "skills") {
+    renderSkillHub();
+  } else if (tab === "studio") {
+    renderBlueprintStudio();
+  } else if (tab === "profile") {
+    initProfileForm();
+  }
+}
+
+function openProfileSection() {
+  if (currentUser && currentUser.role === "student" && currentUser.profile_completed) {
+    switchWorkspaceTab("profile");
+  }
+}
+
+// --- OPTION 1: Dashboard ---
+function renderDashboard() {
+  if (!currentUser) return;
+  document.getElementById("dash-student-name").innerText = currentUser.name;
+  document.getElementById("dash-student-meta").innerText = [
+    currentUser.degree || "Degree Program",
+    currentUser.department || "Department",
+    currentUser.semester || "Semester",
+    currentUser.institution || "Institution",
+    currentUser.roll_number ? `ID: ${currentUser.roll_number}` : ""
+  ].filter(Boolean).join(" • ");
+
+  const totalProjects = studentProjects.length;
+  const avgFeasibility = totalProjects > 0
+    ? `${Math.round(studentProjects.reduce((acc, p) => acc + (p.feasibility_score || 0), 0) / totalProjects)}%`
+    : "--";
+  const totalSkills = (currentUser.skills || []).length;
+  const report = currentUser.skill_report || {};
+  const hasReport = Boolean(report && report.readiness_level);
+
+  document.getElementById("dash-stat-projects").innerText = String(totalProjects);
+  document.getElementById("dash-stat-avg-feasibility").innerText = avgFeasibility;
+  document.getElementById("dash-stat-skills-count").innerText = String(totalSkills);
+  document.getElementById("dash-stat-readiness").innerText = hasReport ? `${report.readiness_score}%` : "Pending";
+  document.getElementById("dash-stat-readiness-label").innerText = hasReport
+    ? report.readiness_level
+    : "Generate report in Skill Hub";
+
+  // Skills Summary Panel
+  const skillsSummary = document.getElementById("dash-skills-summary");
+  skillsSummary.replaceChildren();
+
+  const catSummary = document.createElement("div");
+  catSummary.className = "grid grid-cols-2 gap-2";
+  [
+    ["Languages", skillHubState.languages.length],
+    ["Frameworks", skillHubState.frameworks.length],
+    ["Tools", skillHubState.tools.length],
+    ["Technologies", skillHubState.technologies.length]
+  ].forEach(([label, count]) => {
+    const box = document.createElement("div");
+    box.className = "p-3 rounded-xl bg-surface-input border border-surface-border flex items-center justify-between";
+    const l = document.createElement("span");
+    l.className = "text-slate-400";
+    l.innerText = label;
+    const c = document.createElement("span");
+    c.className = "font-mono font-bold text-white";
+    c.innerText = String(count);
+    box.append(l, c);
+    catSummary.appendChild(box);
+  });
+  skillsSummary.appendChild(catSummary);
+
+  if (hasReport) {
+    const summaryBox = document.createElement("div");
+    summaryBox.className = "p-3.5 rounded-xl bg-surface-input border border-surface-border space-y-2";
+    const exec = document.createElement("p");
+    exec.className = "text-slate-200 leading-relaxed";
+    exec.innerText = report.executive_summary || "";
+    summaryBox.appendChild(exec);
+    if (Array.isArray(report.skill_gaps) && report.skill_gaps.length) {
+      const gap = document.createElement("p");
+      gap.className = "text-[11px] text-amber-300";
+      gap.innerText = `Top focus area: ${report.skill_gaps[0]}`;
+      summaryBox.appendChild(gap);
+    }
+    skillsSummary.appendChild(summaryBox);
+  } else {
+    const promptBox = document.createElement("p");
+    promptBox.className = "text-slate-400 p-3 rounded-xl bg-surface-input border border-dashed border-surface-border";
+    promptBox.innerText = "No AI skill report generated yet. Add your stack in Skill Assessment Hub to evaluate your readiness.";
+    skillsSummary.appendChild(promptBox);
   }
 
-  loadUserIdeas();
+  // Projects Summary List
+  const projContainer = document.getElementById("dash-projects-list");
+  projContainer.replaceChildren();
+
+  if (studentProjects.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "text-center py-8 space-y-3";
+    const msg = document.createElement("p");
+    msg.className = "text-xs text-slate-400";
+    msg.innerText = "You haven't submitted any project ideas yet.";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-xs font-bold text-white";
+    btn.innerText = "Create Your First Idea";
+    btn.addEventListener("click", openNewIdeaInStudio);
+    empty.append(msg, btn);
+    projContainer.appendChild(empty);
+    return;
+  }
+
+  studentProjects.forEach((proj) => {
+    const card = document.createElement("div");
+    card.className = "p-4 rounded-xl bg-surface-input border border-surface-border flex flex-col sm:flex-row sm:items-center justify-between gap-3";
+
+    const left = document.createElement("div");
+    left.className = "space-y-1 min-w-0";
+    const title = document.createElement("h4");
+    title.className = "text-sm font-bold text-white truncate";
+    title.innerText = proj.title;
+    const meta = document.createElement("p");
+    meta.className = "text-[11px] text-slate-400";
+    meta.innerText = `${proj.domain} · ${proj.created_at}`;
+
+    const badges = document.createElement("div");
+    badges.className = "flex flex-wrap gap-1.5 pt-1";
+    badges.appendChild(makeStatusBadge(`Feasibility: ${proj.feasibility_score}%`, "teal"));
+    badges.appendChild(makeStatusBadge(proj.scope ? "Scope Ready" : "Scope Pending", proj.scope ? "emerald" : "slate"));
+    badges.appendChild(makeStatusBadge(
+      proj.timeline ? `Timeline: ${proj.timeline.duration_weeks}w` : "Timeline Pending",
+      proj.timeline ? "indigo" : "slate"
+    ));
+
+    left.append(title, meta, badges);
+
+    const openBtn = document.createElement("button");
+    openBtn.type = "button";
+    openBtn.className = "shrink-0 px-3.5 py-2 rounded-xl bg-brand-600/20 hover:bg-brand-600 border border-brand-500/30 text-xs font-semibold text-brand-200 hover:text-white transition-colors";
+    openBtn.innerText = "Open in Studio →";
+    openBtn.addEventListener("click", () => openProjectInStudio(proj.id));
+
+    card.append(left, openBtn);
+    projContainer.appendChild(card);
+  });
+}
+
+function makeStatusBadge(text, color) {
+  const palette = {
+    teal: "bg-teal-500/10 text-teal-300 border-teal-500/20",
+    emerald: "bg-emerald-500/10 text-emerald-300 border-emerald-500/20",
+    indigo: "bg-indigo-500/10 text-indigo-300 border-indigo-500/20",
+    slate: "bg-slate-800 text-slate-400 border-slate-700"
+  };
+  const span = document.createElement("span");
+  span.className = `px-2 py-0.5 rounded text-[10px] font-semibold border ${palette[color] || palette.slate}`;
+  span.innerText = text;
+  return span;
+}
+
+// --- OPTION 2: Skill Assessment Hub ---
+function syncSkillHubFromUser() {
+  const sp = (currentUser && currentUser.skill_profile) || {};
+  const hasCategorized = SKILL_CATEGORIES.some((c) => Array.isArray(sp[c]) && sp[c].length > 0);
+  if (hasCategorized) {
+    skillHubState = {
+      languages: [...(sp.languages || [])],
+      frameworks: [...(sp.frameworks || [])],
+      tools: [...(sp.tools || [])],
+      technologies: [...(sp.technologies || [])],
+      notes: sp.notes || ""
+    };
+  } else {
+    // Seed from flat user.skills if created before categorized profile existed
+    const flat = (currentUser && currentUser.skills) || [];
+    skillHubState = { languages: [], frameworks: [], tools: [], technologies: [], notes: sp.notes || "" };
+    flat.forEach((s) => {
+      const lower = s.toLowerCase();
+      if (HUB_PRESETS.languages.some((p) => p.toLowerCase() === lower)) skillHubState.languages.push(s);
+      else if (HUB_PRESETS.frameworks.some((p) => p.toLowerCase() === lower)) skillHubState.frameworks.push(s);
+      else if (HUB_PRESETS.tools.some((p) => p.toLowerCase() === lower)) skillHubState.tools.push(s);
+      else skillHubState.technologies.push(s);
+    });
+  }
+}
+
+function renderSkillHub() {
+  SKILL_CATEGORIES.forEach((cat) => {
+    renderHubCategoryBag(cat);
+    renderHubCategoryPresets(cat);
+  });
+  const notesEl = document.getElementById("hub-notes");
+  if (notesEl) notesEl.value = skillHubState.notes || "";
+
+  const total = SKILL_CATEGORIES.reduce((sum, c) => sum + skillHubState[c].length, 0);
+  const badge = document.getElementById("hub-total-skills-badge");
+  if (badge) badge.innerText = `${total} skill${total === 1 ? "" : "s"}`;
+
+  renderSkillReport((currentUser && currentUser.skill_report) || null);
+}
+
+function renderHubCategoryBag(cat) {
+  const bag = document.getElementById(`hub-bag-${cat}`);
+  if (!bag) return;
+  bag.replaceChildren();
+
+  const items = skillHubState[cat] || [];
+  if (items.length === 0) {
+    const empty = document.createElement("span");
+    empty.className = "text-[11px] text-slate-500 py-0.5 px-1";
+    empty.innerText = "No entries yet. Type above or click a quick-add tag below.";
+    bag.appendChild(empty);
+    return;
+  }
+
+  items.forEach((item) => {
+    const chip = document.createElement("div");
+    chip.className = "inline-flex items-center gap-1.5 bg-brand-500/15 border border-brand-500/30 text-brand-200 px-2.5 py-1 rounded-lg text-xs font-medium";
+    const span = document.createElement("span");
+    span.innerText = item;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "text-brand-300 hover:text-white";
+    btn.innerHTML = `<i class="fa-solid fa-xmark text-[10px]"></i>`;
+    btn.addEventListener("click", () => {
+      skillHubState[cat] = skillHubState[cat].filter((x) => x !== item);
+      renderSkillHub();
+    });
+    chip.append(span, btn);
+    bag.appendChild(chip);
+  });
+}
+
+function renderHubCategoryPresets(cat) {
+  const container = document.getElementById(`hub-presets-${cat}`);
+  if (!container) return;
+  container.replaceChildren();
+
+  (HUB_PRESETS[cat] || []).forEach((preset) => {
+    const exists = skillHubState[cat].some((x) => x.toLowerCase() === preset.toLowerCase());
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = exists
+      ? "px-2 py-0.5 rounded bg-brand-600/30 text-brand-200 border border-brand-500/40 cursor-default"
+      : "px-2 py-0.5 rounded bg-surface-border hover:bg-slate-700 text-slate-300 transition-colors";
+    btn.innerText = exists ? `✓ ${preset}` : `+ ${preset}`;
+    if (!exists) {
+      btn.addEventListener("click", () => {
+        skillHubState[cat].push(preset);
+        renderSkillHub();
+      });
+    }
+    container.appendChild(btn);
+  });
+}
+
+function addHubSkill(cat) {
+  const input = document.getElementById(`hub-input-${cat}`);
+  if (!input) return;
+  const raw = input.value.trim();
+  if (!raw) return;
+
+  raw.split(",").map((s) => s.trim()).filter(Boolean).forEach((val) => {
+    if (!skillHubState[cat].some((x) => x.toLowerCase() === val.toLowerCase())) {
+      skillHubState[cat].push(val);
+    }
+  });
+  input.value = "";
+  renderSkillHub();
+}
+
+function collectSkillHubPayload() {
+  skillHubState.notes = (document.getElementById("hub-notes")?.value || "").trim();
+  return { ...skillHubState };
+}
+
+async function saveHubSkillsOnly() {
+  const statusEl = document.getElementById("hub-status-msg");
+  statusEl.className = "text-xs text-slate-300";
+  statusEl.innerText = "Saving skills…";
+  statusEl.classList.remove("hidden");
+
+  try {
+    const res = await fetch("/api/skills/save", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(collectSkillHubPayload())
+    });
+    const data = await res.json();
+    if (data.success) {
+      currentUser = data.user;
+      statusEl.className = "text-xs text-emerald-300";
+      statusEl.innerText = "Skills saved and synced with all project agents.";
+    } else {
+      statusEl.className = "text-xs text-rose-300";
+      statusEl.innerText = data.error || "Could not save skills.";
+    }
+  } catch (err) {
+    console.error(err);
+    statusEl.className = "text-xs text-rose-300";
+    statusEl.innerText = "Network error saving skills.";
+  }
+}
+
+async function generateSkillReport() {
+  const payload = collectSkillHubPayload();
+  const total = SKILL_CATEGORIES.reduce((sum, c) => sum + payload[c].length, 0);
+  const statusEl = document.getElementById("hub-status-msg");
+
+  if (total === 0) {
+    statusEl.className = "text-xs text-rose-300";
+    statusEl.innerText = "Add at least one language, framework, tool, or technology first.";
+    statusEl.classList.remove("hidden");
+    return;
+  }
+
+  const genBtn = document.getElementById("btn-hub-generate-report");
+  genBtn.disabled = true;
+  genBtn.classList.add("opacity-50");
+  document.getElementById("hub-report-empty").classList.add("hidden");
+  document.getElementById("hub-report-content").classList.add("hidden");
+  document.getElementById("hub-report-loading").classList.remove("hidden");
+  statusEl.classList.add("hidden");
+
+  try {
+    const res = await fetch("/api/skills/report", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (data.success) {
+      currentUser = data.user;
+      renderSkillReport(data.skill_report);
+      statusEl.className = "text-xs text-emerald-300";
+      statusEl.innerText = "Skill report generated and saved.";
+      statusEl.classList.remove("hidden");
+    } else {
+      document.getElementById("hub-report-empty").classList.remove("hidden");
+      statusEl.className = "text-xs text-rose-300";
+      statusEl.innerText = data.error || "Unable to generate skill report.";
+      statusEl.classList.remove("hidden");
+    }
+  } catch (err) {
+    console.error(err);
+    document.getElementById("hub-report-empty").classList.remove("hidden");
+    statusEl.className = "text-xs text-rose-300";
+    statusEl.innerText = "Network error generating skill report.";
+    statusEl.classList.remove("hidden");
+  } finally {
+    document.getElementById("hub-report-loading").classList.add("hidden");
+    genBtn.disabled = false;
+    genBtn.classList.remove("opacity-50");
+  }
+}
+
+function renderSkillReport(report) {
+  const empty = document.getElementById("hub-report-empty");
+  const container = document.getElementById("hub-report-content");
+  const modelEl = document.getElementById("hub-report-model");
+
+  if (!report || !report.readiness_level) {
+    empty.classList.remove("hidden");
+    container.classList.add("hidden");
+    if (modelEl) modelEl.innerText = "";
+    return;
+  }
+
+  empty.classList.add("hidden");
+  container.classList.remove("hidden");
+  container.replaceChildren();
+  if (modelEl) modelEl.innerText = report.generated_by ? `${report.generated_by} · ${report.model || ""}` : "";
+
+  // Score Header
+  const header = document.createElement("div");
+  header.className = "p-4 rounded-xl bg-gradient-to-r from-teal-950/60 to-indigo-950/50 border border-teal-500/30 flex items-center justify-between gap-4";
+  const hLeft = document.createElement("div");
+  const lvlLabel = document.createElement("p");
+  lvlLabel.className = "text-[10px] uppercase tracking-wider text-teal-300 font-bold";
+  lvlLabel.innerText = "Readiness Level";
+  const lvlVal = document.createElement("h4");
+  lvlVal.className = "text-lg font-display font-bold text-white";
+  lvlVal.innerText = report.readiness_level;
+  hLeft.append(lvlLabel, lvlVal);
+
+  const scoreBox = document.createElement("div");
+  scoreBox.className = "text-right";
+  const scVal = document.createElement("p");
+  scVal.className = "text-2xl font-display font-extrabold text-teal-300 font-mono";
+  scVal.innerText = `${report.readiness_score}/100`;
+  scoreBox.appendChild(scVal);
+  header.append(hLeft, scoreBox);
+  container.appendChild(header);
+
+  // Executive Summary
+  const exec = document.createElement("p");
+  exec.className = "text-xs text-slate-200 leading-relaxed p-3.5 rounded-xl bg-surface-input border border-surface-border";
+  exec.innerText = report.executive_summary || "";
+  container.appendChild(exec);
+
+  // Category Breakdown
+  if (Array.isArray(report.category_breakdown) && report.category_breakdown.length) {
+    const grid = document.createElement("div");
+    grid.className = "grid grid-cols-1 sm:grid-cols-2 gap-2.5";
+    report.category_breakdown.forEach((cb) => {
+      const card = document.createElement("div");
+      card.className = "p-3 rounded-xl bg-surface-input border border-surface-border space-y-1";
+      const top = document.createElement("div");
+      top.className = "flex items-center justify-between text-[11px] font-bold text-white";
+      const cat = document.createElement("span");
+      cat.innerText = cb.category;
+      const cnt = document.createElement("span");
+      cnt.className = "text-teal-300 font-mono";
+      cnt.innerText = String(cb.count);
+      top.append(cat, cnt);
+      const desc = document.createElement("p");
+      desc.className = "text-[11px] text-slate-400 leading-snug";
+      desc.innerText = cb.assessment;
+      card.append(top, desc);
+      grid.appendChild(card);
+    });
+    container.appendChild(grid);
+  }
+
+  // Strengths, Gaps, Recommended Next Skills, Action Plan
+  container.appendChild(makeReportListSection("Core Strengths", report.core_strengths, "text-emerald-300"));
+  container.appendChild(makeReportListSection("Identified Skill Gaps", report.skill_gaps, "text-amber-300"));
+  container.appendChild(makeReportChipsSection("Recommended Skills to Learn Next", report.recommended_next_skills));
+  container.appendChild(makeReportChipsSection("Suitable Project Domains", report.suitable_project_domains));
+  container.appendChild(makeReportListSection("Recommended Action Plan", report.action_plan, "text-brand-200", true));
+}
+
+function makeReportListSection(title, items, titleColor, ordered = false) {
+  const box = document.createElement("div");
+  box.className = "p-3.5 rounded-xl bg-surface-input border border-surface-border space-y-2";
+  const h = document.createElement("h4");
+  h.className = `text-xs font-bold ${titleColor}`;
+  h.innerText = title;
+  box.appendChild(h);
+
+  const list = document.createElement(ordered ? "ol" : "ul");
+  list.className = `${ordered ? "list-decimal" : "list-disc"} pl-5 space-y-1 text-xs text-slate-300`;
+  (items || []).forEach((item) => {
+    const li = document.createElement("li");
+    li.innerText = item;
+    list.appendChild(li);
+  });
+  box.appendChild(list);
+  return box;
+}
+
+function makeReportChipsSection(title, items) {
+  const box = document.createElement("div");
+  box.className = "p-3.5 rounded-xl bg-surface-input border border-surface-border space-y-2";
+  const h = document.createElement("h4");
+  h.className = "text-xs font-bold text-white";
+  h.innerText = title;
+  box.appendChild(h);
+
+  const wrap = document.createElement("div");
+  wrap.className = "flex flex-wrap gap-1.5";
+  (items || []).forEach((item) => {
+    const chip = document.createElement("span");
+    chip.className = "px-2.5 py-1 rounded-lg bg-brand-500/10 border border-brand-500/25 text-[11px] text-brand-200 font-medium";
+    chip.innerText = item;
+    wrap.appendChild(chip);
+  });
+  box.appendChild(wrap);
+  return box;
+}
+
+// --- OPTION 3: Idea & Blueprint Studio (4 Agent Tabs) ---
+async function loadUserIdeas() {
+  try {
+    const res = await fetch("/api/project/my-ideas");
+    const data = await res.json();
+    if (data.success) {
+      studentProjects = data.ideas || [];
+      if (activeProjectId && !studentProjects.some((p) => p.id === activeProjectId)) {
+        activeProjectId = null;
+      }
+      if (!activeProjectId && studentProjects.length > 0) {
+        activeProjectId = studentProjects[0].id;
+      }
+    }
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+function getActiveProject() {
+  return studentProjects.find((p) => p.id === activeProjectId) || null;
+}
+
+function openProjectInStudio(projectId) {
+  activeProjectId = projectId;
+  activeAgentTab = "feasibility";
+  switchWorkspaceTab("studio");
+}
+
+function openNewIdeaInStudio() {
+  activeProjectId = null;
+  activeAgentTab = "feasibility";
+  switchWorkspaceTab("studio");
+}
+
+function handleStudioProjectSelect(val) {
+  activeProjectId = val ? Number(val) : null;
+  renderBlueprintStudio();
+}
+
+function renderBlueprintStudio() {
+  const selector = document.getElementById("studio-project-selector");
+  selector.replaceChildren();
+
+  const newOpt = document.createElement("option");
+  newOpt.value = "";
+  newOpt.innerText = "+ New Project Idea";
+  selector.appendChild(newOpt);
+
+  studentProjects.forEach((p) => {
+    const opt = document.createElement("option");
+    opt.value = String(p.id);
+    opt.innerText = `${p.title} (${p.feasibility_score}%)`;
+    selector.appendChild(opt);
+  });
+  selector.value = activeProjectId ? String(activeProjectId) : "";
+
+  const active = getActiveProject();
+  const heading = document.getElementById("studio-active-heading");
+  const sub = document.getElementById("studio-active-sub");
+  if (active) {
+    heading.innerText = active.title;
+    sub.innerText = `${active.domain} · Feasibility ${active.feasibility_score}% · ${active.created_at}`;
+  } else {
+    heading.innerText = "New Project Idea";
+    sub.innerText = "Submit a 2–3 line concept in the Feasibility tab to unlock Scope & Timeline generation.";
+  }
+
+  switchAgentTab(activeAgentTab);
+}
+
+function switchAgentTab(tab) {
+  activeAgentTab = tab;
+  const tabs = ["feasibility", "techstack", "scope", "timeline"];
+  tabs.forEach((name) => {
+    const btn = document.getElementById(`agent-tab-${name}`);
+    const panel = document.getElementById(`agent-panel-${name}`);
+    const isActive = name === tab;
+    if (panel) panel.classList.toggle("hidden", !isActive);
+    if (btn) {
+      btn.className = isActive
+        ? "px-4 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 bg-teal-500/15 text-teal-300 border border-teal-500/40 transition-all"
+        : "px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 text-slate-400 hover:text-white bg-surface-input/60 border border-surface-border transition-all";
+    }
+  });
+
+  if (tab === "feasibility") renderFeasibilityTab();
+  if (tab === "scope") renderScopeTab();
+  if (tab === "timeline") renderTimelineTab();
 }
 
 function loadStudioPreset(presetId) {
@@ -428,25 +945,22 @@ function loadStudioPreset(presetId) {
     domainSelect.value = "Internet of Things (IoT) & Embedded Systems";
     descInput.value = "We aim to construct an intelligent campus microgrid monitor using ESP32 edge sensors measuring harmonic distortion and voltage fluctuations. An onboard lightweight ML model predicts transformer overload before failures occur.";
   }
-
   descInput.dispatchEvent(new Event("input"));
 }
 
 async function handleStudioIdeaSubmit(e) {
   e.preventDefault();
-
   const title = document.getElementById("studio-idea-title").value.trim();
   const domain = document.getElementById("studio-idea-domain").value;
   const ideaText = document.getElementById("studio-idea-description").value.trim();
-
   if (!ideaText) return;
 
   const submitBtn = document.getElementById("btn-studio-submit-idea");
   const status = document.getElementById("studio-submit-status");
   submitBtn.disabled = true;
   submitBtn.classList.add("opacity-50");
-  status.classList.remove("text-rose-300");
-  status.innerText = "Your project is being reviewed. This page will open the results when they are ready…";
+  status.className = "mt-3 text-xs text-slate-300";
+  status.innerText = "Running Feasibility Agent…";
   status.classList.remove("hidden");
 
   try {
@@ -455,191 +969,427 @@ async function handleStudioIdeaSubmit(e) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title, domain, idea_text: ideaText })
     });
-
     const data = await res.json();
-    if (data.success && data.project?.id) {
-      window.location.href = `/project/${data.project.id}/review`;
-      return;
+    if (data.success && data.project) {
+      studentProjects.unshift(data.project);
+      activeProjectId = data.project.id;
+      document.getElementById("studio-idea-form").reset();
+      document.getElementById("studio-char-counter").innerText = "0 / 400 chars";
+      status.classList.add("hidden");
+      renderBlueprintStudio();
     } else {
-      status.innerText = data.error || "Could not submit this project idea. Please try again.";
-      status.classList.add("text-rose-300");
+      status.className = "mt-3 text-xs text-rose-300";
+      status.innerText = data.error || "Could not evaluate this project idea.";
     }
   } catch (err) {
     console.error(err);
-    status.innerText = "Network error. Check that the app is running, then try again.";
-    status.classList.add("text-rose-300");
+    status.className = "mt-3 text-xs text-rose-300";
+    status.innerText = "Network error communicating with Feasibility Agent.";
   } finally {
     submitBtn.disabled = false;
     submitBtn.classList.remove("opacity-50");
   }
 }
 
-function renderMentorResponse(evaluation, project) {
-  const report = evaluation.feasibility_report;
+// --- Tab 1: Feasibility Renderer ---
+function renderFeasibilityTab() {
+  const formCard = document.getElementById("studio-new-idea-card");
+  const resultEl = document.getElementById("studio-feasibility-result");
+  const active = getActiveProject();
 
-  document.getElementById("studio-banner-text").innerText = evaluation.welcome_banner || "Let's start working on it!";
-  
-  const verdictBadge = document.getElementById("studio-verdict-badge");
-  verdictBadge.innerText = evaluation.feasibility_verdict || "Evaluated";
-
-  document.getElementById("studio-response-title").innerText = project.title;
-
-activeTimelineProjectId = project.id || null;
-const timelineButton = document.getElementById("studio-generate-timeline");
-timelineButton.disabled = !activeTimelineProjectId;
-timelineButton.innerText = activeTimelineProjectId
-  ? "Open Project Timeline"
-  : "Submit this project to create a timeline";
-
-document.getElementById("studio-response-domain").innerText =
-  `Academic Discipline: ${project.domain}`;
-document.getElementById("studio-response-score").innerText =
-  `${evaluation.feasibility_score}%`;
-document.getElementById("studio-response-problem").innerText =
-  report.problem_formulation || project.raw_description;
-  // Matched Skills
-  const matchedContainer = document.getElementById("studio-matched-skills");
-  matchedContainer.innerHTML = "";
-  if (report.matched_skills && report.matched_skills.length > 0) {
-    report.matched_skills.forEach(s => {
-      const chip = document.createElement("span");
-      chip.className = "px-2 py-0.5 rounded text-[11px] bg-emerald-500/10 text-emerald-300 border border-emerald-500/20";
-      chip.innerText = s;
-      matchedContainer.appendChild(chip);
-    });
-  } else {
-    matchedContainer.innerHTML = `<span class="text-[11px] text-slate-500">No assessed skill match for this project yet.</span>`;
+  if (!active) {
+    formCard.classList.remove("hidden");
+    resultEl.classList.add("hidden");
+    resultEl.replaceChildren();
+    return;
   }
 
-  // Recommended Skills to learn
-  const recContainer = document.getElementById("studio-recommended-skills");
-  recContainer.innerHTML = "";
-  if (report.recommended_skills_to_learn && report.recommended_skills_to_learn.length > 0) {
-    report.recommended_skills_to_learn.forEach(s => {
-      const chip = document.createElement("span");
-      chip.className = "px-2 py-0.5 rounded text-[11px] bg-amber-500/10 text-amber-300 border border-amber-500/20";
-      chip.innerText = s;
-      recContainer.appendChild(chip);
-    });
-  } else {
-    recContainer.innerHTML = `<span class="text-[11px] text-slate-500">Testing & Benchmarking recommended.</span>`;
+  formCard.classList.add("hidden");
+  resultEl.classList.remove("hidden");
+  resultEl.replaceChildren();
+
+  const report = active.feasibility_report || {};
+
+  // Kickoff & Score Banner
+  const banner = document.createElement("div");
+  banner.className = "rounded-2xl border border-brand-500/30 bg-gradient-to-r from-teal-950/70 to-indigo-950/60 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4";
+  const bLeft = document.createElement("div");
+  const bEyebrow = document.createElement("p");
+  bEyebrow.className = "text-[10px] uppercase tracking-widest text-teal-300 font-bold";
+  bEyebrow.innerText = "Feasibility Analysis Agent";
+  const bTitle = document.createElement("h3");
+  bTitle.className = "font-display text-2xl font-extrabold text-white mt-1";
+  bTitle.innerText = report.welcome_banner || "Let's start working on it!";
+  const bDesc = document.createElement("p");
+  bDesc.className = "text-xs text-slate-300 mt-1";
+  bDesc.innerText = active.raw_description;
+  bLeft.append(bEyebrow, bTitle, bDesc);
+
+  const bScore = document.createElement("div");
+  bScore.className = "rounded-xl border border-teal-400/30 bg-teal-500/10 px-5 py-3 text-right shrink-0";
+  const scLabel = document.createElement("p");
+  scLabel.className = "text-[10px] uppercase text-slate-400";
+  scLabel.innerText = "Feasibility Score";
+  const scNum = document.createElement("p");
+  scNum.className = "text-2xl font-display font-extrabold text-teal-300";
+  scNum.innerText = `${active.feasibility_score}%`;
+  const scVerdict = document.createElement("p");
+  scVerdict.className = "text-[11px] text-slate-300";
+  scVerdict.innerText = report.feasibility_verdict || "Evaluated";
+  bScore.append(scLabel, scNum, scVerdict);
+  banner.append(bLeft, bScore);
+  resultEl.appendChild(banner);
+
+  // Problem Formulation
+  const probCard = document.createElement("div");
+  probCard.className = "rounded-2xl border border-surface-border bg-surface-card p-5 space-y-2";
+  const probH = document.createElement("h4");
+  probH.className = "text-xs font-bold uppercase tracking-wider text-brand-200";
+  probH.innerText = "Academic Problem Formulation";
+  const probP = document.createElement("p");
+  probP.className = "text-sm text-slate-200 leading-relaxed";
+  probP.innerText = report.problem_formulation || active.raw_description;
+  probCard.append(probH, probP);
+  resultEl.appendChild(probCard);
+
+  // Skills Alignment
+  const skillsGrid = document.createElement("div");
+  skillsGrid.className = "grid grid-cols-1 md:grid-cols-2 gap-4";
+  skillsGrid.appendChild(makeReportChipsSection("Your Applicable Skills", report.matched_skills || []));
+  skillsGrid.appendChild(makeReportChipsSection("Recommended Skills to Learn", report.recommended_skills_to_learn || []));
+  resultEl.appendChild(skillsGrid);
+
+  // Constraints & Action Items
+  const detailGrid = document.createElement("div");
+  detailGrid.className = "grid grid-cols-1 md:grid-cols-2 gap-4";
+  detailGrid.appendChild(makeReportListSection("Key Assumptions & Constraints", report.key_assumptions_and_constraints || [], "text-white"));
+  detailGrid.appendChild(makeReportListSection("Immediate Action Items", report.immediate_action_items || [], "text-white", true));
+  resultEl.appendChild(detailGrid);
+
+  // Reasoning Trace + Quick Actions
+  if (report.reasoning_trace) {
+    const details = document.createElement("details");
+    details.className = "rounded-2xl border border-surface-border bg-surface-card p-4 text-xs text-slate-300";
+    const summary = document.createElement("summary");
+    summary.className = "cursor-pointer font-semibold text-brand-200";
+    summary.innerText = "View Agent Reasoning Trace";
+    const pre = document.createElement("pre");
+    pre.className = "mt-3 whitespace-pre-wrap text-[11px] text-slate-400 font-mono";
+    pre.innerText = report.reasoning_trace;
+    details.append(summary, pre);
+    resultEl.appendChild(details);
+  }
+}
+
+// --- Tab 3: Scope Definition Renderer ---
+function renderScopeTab() {
+  const btn = document.getElementById("btn-generate-scope");
+  const status = document.getElementById("scope-status-msg");
+  const container = document.getElementById("studio-scope-content");
+  status.classList.add("hidden");
+  container.replaceChildren();
+
+  const active = getActiveProject();
+  if (!active) {
+    btn.disabled = true;
+    btn.innerText = "Submit an Idea First";
+    container.appendChild(makeEmptyAgentBox("No Active Project Selected", "Create or select a project idea in the Feasibility tab first, then generate its Scope Definition here."));
+    return;
   }
 
-  // Constraints
-  const constContainer = document.getElementById("studio-response-constraints");
-  constContainer.innerHTML = "";
-  (report.key_assumptions_and_constraints || []).forEach(c => {
-    const li = document.createElement("li");
-    li.innerText = c;
-    constContainer.appendChild(li);
-  });
+  btn.disabled = false;
+  btn.innerText = active.scope ? "Regenerate Project Scope" : "Generate Project Scope";
 
-  // Action Items
-  const actContainer = document.getElementById("studio-response-actions");
-  actContainer.innerHTML = "";
-  (report.immediate_action_items || []).forEach((item, idx) => {
-    const div = document.createElement("div");
-    div.className = "flex items-start space-x-2.5 p-2.5 rounded-xl bg-surface-input border border-surface-border text-xs text-slate-300";
-    div.innerHTML = `
-      <span class="w-5 h-5 rounded-md bg-brand-500/20 text-brand-300 font-mono text-[10px] flex items-center justify-center shrink-0 mt-0.5">${idx+1}</span>
-      <span class="leading-relaxed">${item}</span>
-    `;
-    actContainer.appendChild(div);
-  });
+  if (!active.scope) {
+    container.appendChild(makeEmptyAgentBox("Scope Not Generated Yet", "Click 'Generate Project Scope' above to invoke the Scope Definition Agent for this project."));
+    return;
+  }
 
-  document.getElementById("studio-mentor-card").classList.remove("hidden");
-  document.getElementById("studio-mentor-card").scrollIntoView({ behavior: "smooth" });
+  const s = active.scope;
+  const wrap = document.createElement("div");
+  wrap.className = "space-y-4";
+
+  // Summary card
+  const head = document.createElement("div");
+  head.className = "rounded-2xl border border-surface-border bg-surface-card p-5 space-y-3";
+  const title = document.createElement("h4");
+  title.className = "text-lg font-display font-bold text-white";
+  title.innerText = s.project_title || active.title;
+  const stmt = document.createElement("p");
+  stmt.className = "text-xs text-slate-300 leading-relaxed";
+  stmt.innerText = s.problem_statement || "";
+  const scopeBox = document.createElement("div");
+  scopeBox.className = "p-3.5 rounded-xl bg-surface-input border border-surface-border text-xs text-slate-200 leading-relaxed";
+  scopeBox.innerText = s.project_scope || "";
+  head.append(title, stmt, scopeBox);
+  wrap.appendChild(head);
+
+  // Objectives
+  wrap.appendChild(makeReportListSection("Project Objectives", s.objectives || [], "text-teal-300", true));
+
+  // In-Scope vs Out-of-Scope
+  const scopeGrid = document.createElement("div");
+  scopeGrid.className = "grid grid-cols-1 md:grid-cols-2 gap-4";
+  scopeGrid.appendChild(makeReportListSection("In-Scope Features", s.in_scope || [], "text-emerald-300"));
+  scopeGrid.appendChild(makeReportListSection("Out-of-Scope Exclusions", s.out_of_scope || [], "text-rose-300"));
+  wrap.appendChild(scopeGrid);
+
+  // Functional & Non-Functional Requirements
+  const reqGrid = document.createElement("div");
+  reqGrid.className = "grid grid-cols-1 md:grid-cols-2 gap-4";
+  reqGrid.appendChild(makeReportListSection("Functional Requirements", s.functional_requirements || [], "text-brand-200", true));
+  reqGrid.appendChild(makeReportListSection("Non-Functional Requirements", s.non_functional_requirements || [], "text-indigo-300"));
+  wrap.appendChild(reqGrid);
+
+  // Assumptions, Limitations, Expected Outcomes
+  const miscGrid = document.createElement("div");
+  miscGrid.className = "grid grid-cols-1 md:grid-cols-2 gap-4";
+  miscGrid.appendChild(makeReportListSection("Assumptions", s.assumptions || [], "text-amber-300"));
+  miscGrid.appendChild(makeReportListSection("Limitations", s.limitations || [], "text-slate-300"));
+  wrap.appendChild(miscGrid);
+
+  wrap.appendChild(makeReportListSection("Expected Outcomes & Deliverables", s.expected_outcomes || [], "text-teal-300"));
+  container.appendChild(wrap);
 }
 
-function openProjectTimeline() {
-  if (!activeTimelineProjectId) return;
+async function generateActiveProjectScope() {
+  const active = getActiveProject();
+  if (!active) return;
 
-  window.location.href = `/project/${activeTimelineProjectId}/timeline`;
-}
+  const btn = document.getElementById("btn-generate-scope");
+  const status = document.getElementById("scope-status-msg");
+  const container = document.getElementById("studio-scope-content");
+  btn.disabled = true;
+  btn.classList.add("opacity-50");
+  status.className = "text-xs text-slate-300";
+  status.innerText = "Scope Definition Agent is analyzing your project…";
+  status.classList.remove("hidden");
+  container.replaceChildren(makeLoadingAgentBox("Generating Project Scope…", "Defining objectives, boundaries, and requirements via Gemini."));
 
-// Load Student's Submitted Ideas
-async function loadUserIdeas() {
   try {
-    const res = await fetch("/api/project/my-ideas");
+    const res = await fetch(`/api/project/${active.id}/scope`, { method: "POST" });
     const data = await res.json();
-    if (data.success) {
-      const countEl = document.getElementById("studio-ideas-count");
-      const listEl = document.getElementById("studio-ideas-list");
-      if (countEl) countEl.innerText = data.ideas.length;
-      if (!listEl) return;
-
-      listEl.replaceChildren();
-      if (data.ideas.length === 0) {
-        const empty = document.createElement("div");
-        empty.className = "text-center py-6 text-xs text-slate-500";
-        empty.innerText = "You haven't submitted any ideas yet. Start with the form beside this list.";
-        listEl.appendChild(empty);
-        return;
-      }
-
-      data.ideas.forEach(idea => {
-        const item = document.createElement("a");
-        item.href = `/project/${idea.id}/review`;
-        item.className = "block p-3 rounded-xl bg-surface-input/70 border border-surface-border hover:border-brand-500/50 hover:bg-surface-input transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500";
-
-        const heading = document.createElement("div");
-        heading.className = "flex items-start justify-between gap-2";
-        const title = document.createElement("h4");
-        title.className = "text-xs font-semibold text-white leading-snug break-words";
-        title.innerText = idea.title;
-        const score = document.createElement("span");
-        score.className = "shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-teal-500/10 text-teal-300 font-bold";
-        score.innerText = `${idea.feasibility_score}%`;
-        heading.append(title, score);
-
-        const description = document.createElement("p");
-        description.className = "text-[11px] text-slate-400 line-clamp-2 mt-2";
-        description.innerText = idea.raw_description;
-        const meta = document.createElement("p");
-        meta.className = "text-[10px] text-slate-500 mt-2";
-        meta.innerText = `${idea.domain} · ${idea.created_at}`;
-        const open = document.createElement("span");
-        open.className = "mt-2 block text-[10px] font-semibold text-brand-200";
-        open.innerText = "Open latest results →";
-
-        item.append(heading, description, meta, open);
-        listEl.appendChild(item);
-      });
+    if (data.success && data.scope) {
+      active.scope = data.scope;
+      renderScopeTab();
+      status.className = "text-xs text-emerald-300";
+      status.innerText = "Project scope generated and saved.";
+      status.classList.remove("hidden");
+    } else {
+      renderScopeTab();
+      status.className = "text-xs text-rose-300";
+      status.innerText = data.error || "Failed to generate project scope.";
+      status.classList.remove("hidden");
     }
   } catch (err) {
     console.error(err);
+    renderScopeTab();
+    status.className = "text-xs text-rose-300";
+    status.innerText = "Network error invoking Scope Definition Agent.";
+    status.classList.remove("hidden");
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("opacity-50");
   }
 }
 
-// Edit Profile Modal inside Studio
-function openProfileModal() {
-  if (!currentUser) return;
+// --- Tab 4: Timeline Agent Renderer ---
+function renderTimelineTab() {
+  const btn = document.getElementById("btn-generate-timeline");
+  const fullLink = document.getElementById("link-standalone-timeline");
+  const status = document.getElementById("timeline-tab-status");
+  const container = document.getElementById("studio-timeline-content");
+  status.classList.add("hidden");
+  container.replaceChildren();
 
+  const active = getActiveProject();
+  if (!active) {
+    btn.disabled = true;
+    btn.innerText = "Submit an Idea First";
+    fullLink.classList.add("hidden");
+    container.appendChild(makeEmptyAgentBox("No Active Project Selected", "Create or select a project idea in the Feasibility tab first, then generate its Timeline here."));
+    return;
+  }
+
+  btn.disabled = false;
+  btn.innerText = active.timeline ? "Regenerate Timeline" : "Generate Timeline";
+  fullLink.href = `/project/${active.id}/timeline`;
+  fullLink.classList.remove("hidden");
+
+  const tl = active.timeline;
+  if (!tl || !Array.isArray(tl.weeks)) {
+    container.appendChild(makeEmptyAgentBox("Timeline Not Generated Yet", "Click 'Generate Timeline' above to create a 4–16 week execution plan using the Timeline Agent."));
+    return;
+  }
+
+  const wrap = document.createElement("div");
+  wrap.className = "space-y-4";
+
+  const summaryCard = document.createElement("div");
+  summaryCard.className = "rounded-2xl border border-surface-border bg-surface-card p-5 space-y-2";
+  const heading = document.createElement("h4");
+  heading.className = "text-base font-bold text-white";
+  heading.innerText = `${tl.duration_weeks || tl.weeks.length}-Week Execution Roadmap`;
+  const summaryText = document.createElement("p");
+  summaryText.className = "text-xs text-slate-300 leading-relaxed";
+  summaryText.innerText = tl.summary || "";
+  summaryCard.append(heading, summaryText);
+  if (tl.assumptions && tl.assumptions.length) {
+    const assump = document.createElement("p");
+    assump.className = "text-[11px] text-slate-400";
+    assump.innerText = `Assumptions: ${tl.assumptions.join(" ")}`;
+    summaryCard.appendChild(assump);
+  }
+  wrap.appendChild(summaryCard);
+
+  const weeksGrid = document.createElement("div");
+  weeksGrid.className = "grid grid-cols-1 lg:grid-cols-2 gap-4";
+  tl.weeks.forEach((week) => {
+    const card = document.createElement("article");
+    card.className = "rounded-2xl border border-surface-border bg-surface-card p-5 space-y-3";
+
+    const title = document.createElement("h5");
+    title.className = "font-display text-base font-bold text-brand-200";
+    title.innerText = `Week ${week.week_number}: ${week.title}`;
+    card.appendChild(title);
+
+    const details = document.createElement("p");
+    details.className = "text-[11px] text-slate-400";
+    details.innerText =
+      `Effort: ${week.duration_days} days` +
+      (week.dependencies && week.dependencies.length
+        ? ` · Depends on week(s): ${week.dependencies.join(", ")}`
+        : " · No prerequisites");
+    card.appendChild(details);
+
+    [["Tasks", week.tasks], ["Deliverables", week.deliverables]].forEach(([label, items]) => {
+      const sec = document.createElement("div");
+      const h = document.createElement("h6");
+      h.className = "text-xs font-semibold text-white mb-1";
+      h.innerText = label;
+      const ul = document.createElement("ul");
+      ul.className = "list-disc pl-5 space-y-1 text-xs text-slate-300";
+      (items || []).forEach((val) => {
+        const li = document.createElement("li");
+        li.innerText = val;
+        ul.appendChild(li);
+      });
+      sec.append(h, ul);
+      card.appendChild(sec);
+    });
+    weeksGrid.appendChild(card);
+  });
+
+  wrap.appendChild(weeksGrid);
+  container.appendChild(wrap);
+}
+
+async function generateActiveProjectTimeline() {
+  const active = getActiveProject();
+  if (!active) return;
+
+  const btn = document.getElementById("btn-generate-timeline");
+  const status = document.getElementById("timeline-tab-status");
+  const container = document.getElementById("studio-timeline-content");
+  btn.disabled = true;
+  btn.classList.add("opacity-50");
+  status.className = "text-xs text-slate-300";
+  status.innerText = "Timeline Agent is building your week-by-week plan…";
+  status.classList.remove("hidden");
+  container.replaceChildren(makeLoadingAgentBox("Generating Adaptive Timeline…", "Planning sequential milestones, tasks, and deliverables via Gemini."));
+
+  try {
+    const res = await fetch(`/api/project/${active.id}/timeline`, { method: "POST" });
+    const data = await res.json();
+    if (data.success && data.timeline) {
+      active.timeline = data.timeline;
+      renderTimelineTab();
+      status.className = "text-xs text-emerald-300";
+      status.innerText = "Timeline generated and saved.";
+      status.classList.remove("hidden");
+    } else {
+      renderTimelineTab();
+      status.className = "text-xs text-rose-300";
+      status.innerText = data.error || "Unable to generate timeline.";
+      status.classList.remove("hidden");
+    }
+  } catch (err) {
+    console.error(err);
+    renderTimelineTab();
+    status.className = "text-xs text-rose-300";
+    status.innerText = "Network error invoking Timeline Agent.";
+    status.classList.remove("hidden");
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("opacity-50");
+  }
+}
+
+function makeLoadingAgentBox(title, message) {
+  const box = document.createElement("div");
+  box.className = "rounded-2xl border border-brand-500/30 bg-surface-card p-10 text-center space-y-3";
+  const spinner = document.createElement("span");
+  spinner.className = "inline-block h-7 w-7 animate-spin rounded-full border-2 border-teal-400 border-t-transparent";
+  const h = document.createElement("h4");
+  h.className = "text-sm font-bold text-white";
+  h.innerText = title;
+  const p = document.createElement("p");
+  p.className = "text-xs text-slate-400 max-w-md mx-auto";
+  p.innerText = message;
+  box.append(spinner, h, p);
+  return box;
+}
+
+function makeEmptyAgentBox(title, message) {
+  const box = document.createElement("div");
+  box.className = "rounded-2xl border border-dashed border-surface-border bg-surface-card/60 p-10 text-center space-y-2";
+  const h = document.createElement("h4");
+  h.className = "text-sm font-bold text-slate-200";
+  h.innerText = title;
+  const p = document.createElement("p");
+  p.className = "text-xs text-slate-400 max-w-md mx-auto";
+  p.innerText = message;
+  box.append(h, p);
+  return box;
+}
+
+// --- OPTION 4: Academic Profile Editor ---
+function initProfileForm() {
+  if (!currentUser) return;
   document.getElementById("edit-prof-name").value = currentUser.name || "";
   document.getElementById("edit-prof-degree").value = currentUser.degree || "";
   document.getElementById("edit-prof-dept").value = currentUser.department || "";
   document.getElementById("edit-prof-semester").value = currentUser.semester || "";
+  document.getElementById("edit-prof-institution").value = currentUser.institution || "";
   document.getElementById("edit-prof-roll").value = currentUser.roll_number || "";
   document.getElementById("edit-prof-achievements").value = currentUser.achievements || "";
 
-  document.getElementById("profile-modal").classList.remove("hidden");
+  editProfileInterests = [...(currentUser.interests || [])];
+  renderEditProfileInterests();
 }
 
-function closeProfileModal() {
-  document.getElementById("profile-modal").classList.add("hidden");
+function renderEditProfileInterests() {
+  renderInterestCheckboxes("edit-prof-interests-grid", editProfileInterests, (domain) => {
+    editProfileInterests = toggleInList(editProfileInterests, domain);
+    renderEditProfileInterests();
+  });
 }
 
 async function handleEditProfileSubmit(e) {
   e.preventDefault();
+  const status = document.getElementById("edit-prof-status");
+  status.className = "text-xs text-slate-300";
+  status.innerText = "Saving…";
 
   const payload = {
     name: document.getElementById("edit-prof-name").value.trim(),
     degree: document.getElementById("edit-prof-degree").value.trim(),
     department: document.getElementById("edit-prof-dept").value.trim(),
     semester: document.getElementById("edit-prof-semester").value.trim(),
+    institution: document.getElementById("edit-prof-institution").value.trim(),
     roll_number: document.getElementById("edit-prof-roll").value.trim(),
     achievements: document.getElementById("edit-prof-achievements").value.trim(),
-    interests: currentUser.interests
+    interests: editProfileInterests
   };
 
   try {
@@ -651,13 +1401,18 @@ async function handleEditProfileSubmit(e) {
     const data = await res.json();
     if (data.success) {
       currentUser = data.user;
-      closeProfileModal();
-      renderApplicationView();
-      alert("Academic Profile updated!");
+      status.className = "text-xs text-emerald-300";
+      status.innerText = "Profile updated!";
+      const displayName = currentUser.name.split(" ")[0] || currentUser.name;
+      document.getElementById("nav-user-display-name").innerText = displayName;
+    } else {
+      status.className = "text-xs text-rose-300";
+      status.innerText = data.error || "Failed to update profile.";
     }
   } catch (err) {
     console.error(err);
-    alert("Failed to update profile.");
+    status.className = "text-xs text-rose-300";
+    status.innerText = "Network error updating profile.";
   }
 }
 
@@ -666,46 +1421,69 @@ async function loadFacultyData() {
   try {
     const res = await fetch("/api/faculty/overview");
     const data = await res.json();
-    if (data.success) {
-      document.getElementById("fac-stat-total").innerText = data.metrics.total_projects;
-      document.getElementById("fac-stat-students").innerText = data.metrics.total_students;
-      document.getElementById("fac-stat-avg-feasibility").innerText = `${data.metrics.average_feasibility}%`;
-      document.getElementById("fac-stat-ready").innerText = data.metrics.ready_for_phase2;
+    if (!data.success) return;
 
-      const tbody = document.getElementById("fac-proposals-tbody");
-      tbody.innerHTML = "";
-      if (data.recent_projects.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" class="px-5 py-6 text-center text-slate-500">No student proposals submitted yet.</td></tr>`;
-        return;
-      }
+    document.getElementById("fac-stat-total").innerText = data.metrics.total_projects;
+    document.getElementById("fac-stat-students").innerText = data.metrics.total_students;
+    document.getElementById("fac-stat-avg-feasibility").innerText = `${data.metrics.average_feasibility}%`;
+    document.getElementById("fac-stat-ready").innerText = data.metrics.ready_for_phase2;
 
-      data.recent_projects.forEach(p => {
-        const tr = document.createElement("tr");
-        tr.className = "hover:bg-slate-800/40 transition-all";
-        tr.innerHTML = `
-          <td class="px-5 py-3 font-medium">
-            <div class="text-white font-semibold">${p.student_name}</div>
-            <div class="text-[10px] text-slate-400 font-mono">${p.student_roll || "ID"} • ${p.student_dept || "Dept"}</div>
-          </td>
-          <td class="px-5 py-3">
-            <div class="text-white font-medium truncate max-w-xs">${p.title}</div>
-            <div class="text-[10px] text-teal-400">${p.domain}</div>
-          </td>
-          <td class="px-5 py-3 font-mono font-bold ${p.feasibility_score >= 80 ? 'text-teal-400' : 'text-amber-400'}">
-            ${p.feasibility_score}%
-          </td>
-          <td class="px-5 py-3">
-            <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-              Feasibility Reviewed
-            </span>
-          </td>
-          <td class="px-5 py-3 text-slate-400 text-[11px]">
-            ${p.created_at}
-          </td>
-        `;
-        tbody.appendChild(tr);
-      });
+    const tbody = document.getElementById("fac-proposals-tbody");
+    tbody.replaceChildren();
+
+    if (data.recent_projects.length === 0) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 5;
+      td.className = "px-5 py-6 text-center text-slate-500";
+      td.innerText = "No student proposals submitted yet.";
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
     }
+
+    data.recent_projects.forEach((p) => {
+      const tr = document.createElement("tr");
+      tr.className = "hover:bg-slate-800/40 transition-all";
+
+      const tdStudent = document.createElement("td");
+      tdStudent.className = "px-5 py-3 font-medium";
+      const sName = document.createElement("div");
+      sName.className = "text-white font-semibold";
+      sName.innerText = p.student_name;
+      const sMeta = document.createElement("div");
+      sMeta.className = "text-[10px] text-slate-400 font-mono";
+      sMeta.innerText = `${p.student_roll || "ID"} • ${p.student_dept || "Dept"}`;
+      tdStudent.append(sName, sMeta);
+
+      const tdTitle = document.createElement("td");
+      tdTitle.className = "px-5 py-3";
+      const pTitle = document.createElement("div");
+      pTitle.className = "text-white font-medium truncate max-w-xs";
+      pTitle.innerText = p.title;
+      const pDomain = document.createElement("div");
+      pDomain.className = "text-[10px] text-teal-400";
+      pDomain.innerText = p.domain;
+      tdTitle.append(pTitle, pDomain);
+
+      const tdScore = document.createElement("td");
+      tdScore.className = `px-5 py-3 font-mono font-bold ${p.feasibility_score >= 80 ? "text-teal-400" : "text-amber-400"}`;
+      tdScore.innerText = `${p.feasibility_score}%`;
+
+      const tdStatus = document.createElement("td");
+      tdStatus.className = "px-5 py-3";
+      const badge = document.createElement("span");
+      badge.className = "px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20";
+      badge.innerText = "Feasibility Reviewed";
+      tdStatus.appendChild(badge);
+
+      const tdDate = document.createElement("td");
+      tdDate.className = "px-5 py-3 text-slate-400 text-[11px]";
+      tdDate.innerText = p.created_at;
+
+      tr.append(tdStudent, tdTitle, tdScore, tdStatus, tdDate);
+      tbody.appendChild(tr);
+    });
   } catch (err) {
     console.error(err);
   }

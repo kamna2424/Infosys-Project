@@ -25,41 +25,12 @@ class User(Base):
     # Skills, Interests, Achievements stored as JSON strings
     interests_json = Column(Text, default="[]")
     skills_json = Column(Text, default="[]")
+    skill_profile_json = Column(Text, default="{}")
+    skill_report_json = Column(Text, default="{}")
     achievements = Column(Text, default="")
     
     profile_completed = Column(Boolean, default=False)
-    skill_assessment_completed = Column(Boolean, nullable=False, default=False)
-    skill_assessment_json = Column(Text, nullable=False, default="{}")
-    skill_assessment_quiz_json = Column(Text, nullable=False, default="{}")
     created_at = Column(DateTime, default=datetime.utcnow)
-
-    @property
-    def skill_assessment(self):
-        try:
-            result = json.loads(self.skill_assessment_json or "{}")
-            return result if isinstance(result, dict) else {}
-        except (TypeError, ValueError):
-            return {}
-
-    @skill_assessment.setter
-    def skill_assessment(self, value):
-        self.skill_assessment_json = json.dumps(
-            value if isinstance(value, dict) else {}
-        )
-
-    @property
-    def skill_assessment_quiz(self):
-        try:
-            result = json.loads(self.skill_assessment_quiz_json or "{}")
-            return result if isinstance(result, dict) else {}
-        except (TypeError, ValueError):
-            return {}
-
-    @skill_assessment_quiz.setter
-    def skill_assessment_quiz(self, value):
-        self.skill_assessment_quiz_json = json.dumps(
-            value if isinstance(value, dict) else {}
-        )
 
     # Relationships
     project_ideas = relationship("ProjectIdea", back_populates="student", cascade="all, delete-orphan")
@@ -94,6 +65,30 @@ class User(Base):
     def skills(self, value):
         self.skills_json = json.dumps(value if isinstance(value, list) else [])
 
+    @property
+    def skill_profile(self):
+        try:
+            res = json.loads(self.skill_profile_json or "{}")
+            return res if isinstance(res, dict) else {}
+        except Exception:
+            return {}
+
+    @skill_profile.setter
+    def skill_profile(self, value):
+        self.skill_profile_json = json.dumps(value if isinstance(value, dict) else {})
+
+    @property
+    def skill_report(self):
+        try:
+            res = json.loads(self.skill_report_json or "{}")
+            return res if isinstance(res, dict) else {}
+        except Exception:
+            return {}
+
+    @skill_report.setter
+    def skill_report(self, value):
+        self.skill_report_json = json.dumps(value if isinstance(value, dict) else {})
+
     def to_dict(self):
         return {
             "id": self.id,
@@ -107,10 +102,10 @@ class User(Base):
             "roll_number": self.roll_number or "",
             "interests": self.interests,
             "skills": self.skills,
+            "skill_profile": self.skill_profile,
+            "skill_report": self.skill_report,
             "achievements": self.achievements or "",
             "profile_completed": self.profile_completed,
-            "skill_assessment_completed": bool(self.skill_assessment_completed),
-            "skill_assessment": self.skill_assessment,
             "created_at": self.created_at.isoformat() if self.created_at else None
         }
 
@@ -127,6 +122,7 @@ class ProjectIdea(Base):
     status = Column(String(50), default="reviewed")
     feasibility_score = Column(Integer, default=0)
     feasibility_report_json = Column(Text, default="{}")
+    scope_json = Column(Text, nullable=True)
     timeline_json = Column(Text, nullable=True)
     
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -145,6 +141,17 @@ class ProjectIdea(Base):
     @feasibility_report.setter
     def feasibility_report(self, value):
         self.feasibility_report_json = json.dumps(value if isinstance(value, dict) else {})
+
+    @property
+    def scope(self):
+        try:
+            return json.loads(self.scope_json or "null")
+        except (TypeError, ValueError):
+            return None
+
+    @scope.setter
+    def scope(self, value):
+        self.scope_json = json.dumps(value) if isinstance(value, dict) else None
 
     @property
     def timeline(self):
@@ -170,6 +177,7 @@ class ProjectIdea(Base):
             "status": self.status,
             "feasibility_score": self.feasibility_score,
             "feasibility_report": self.feasibility_report,
+            "scope": self.scope,
             "timeline": self.timeline,
             "created_at": self.created_at.strftime("%b %d, %Y - %H:%M") if self.created_at else ""
         }
