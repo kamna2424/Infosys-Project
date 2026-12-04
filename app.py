@@ -469,7 +469,11 @@ def project_timeline(project_id):
                 "raw_description": project.raw_description,
                 "domain": project.domain,
                 "feasibility_report": project.feasibility_report,
+                "feasibility_score": project.feasibility_score,
                 "student_skills": user.skills,
+                "skill_report": user.skill_report,
+                "scope_report": project.scope,
+                "technology_stack_report": project.technology_stack_report,
             })
         except ValueError as error:
             return jsonify({

@@ -13,7 +13,7 @@ from google.genai import types
 
 from .feasibility_agent import FeasibilityAgent
 from .technology_stack_agent import TechnologyStackAgent
-from .timeline_agent import TimelineAgent, TimelinePlan
+from .timeline_agent import TimelineAgent
 from .skill_analysis_agent import SkillAnalysisAgent
 
 FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"]
@@ -56,98 +56,18 @@ class AgentOrchestrator:
         )
 
     def create_timeline(self, project: Dict[str, Any]) -> Dict[str, Any]:
-        """Create a validated week-by-week plan using TimelineAgent's schema and key without modifying timeline_agent.py."""
-        title = (project.get("title") or "Academic Project").strip() or "Academic Project"
-        idea = (project.get("raw_description") or "").strip()
-        domain = (project.get("domain") or "General Computing").strip()
-
-        if not idea:
-            raise ValueError("A project description is required to create a timeline.")
-
-        api_key = self.timeline_agent.api_key or os.getenv("GEMINI_API_KEY")
-        if not api_key:
-            raise ValueError("Gemini API key is missing. Add GEMINI_API_KEY to your .env file.")
-
-        report = project.get("feasibility_report")
-        if not isinstance(report, dict):
-            report = {}
-
-        raw_skills = project.get("student_skills") or []
-        registered_skills = []
-        seen = set()
-        for skill in raw_skills:
-            if isinstance(skill, str):
-                cleaned = skill.strip()
-                if cleaned and cleaned.casefold() not in seen:
-                    registered_skills.append(cleaned)
-                    seen.add(cleaned.casefold())
-
-        relevant_context = {
-            "problem_formulation": report.get("problem_formulation", ""),
-            "timeline_recommendation": report.get("timeline_recommendation", ""),
-            "key_assumptions_and_constraints": report.get("key_assumptions_and_constraints", []),
-            "recommended_skills_to_learn": report.get("recommended_skills_to_learn", []),
-            "student_registered_skills": registered_skills,
-        }
-
-        prompt = f"""
-You are an academic project planning agent. Create a realistic,
-project-specific execution plan.
-
-Project title: {title}
-Academic domain: {domain}
-Student's project idea: {idea}
-Student's registered skills: {registered_skills}
-Relevant feasibility context: {relevant_context}
-
-Requirements:
-- Choose a realistic project duration from 4 to 16 weeks based on the project's
-  scope, technical difficulty, dependencies, data or hardware needs, and the
-  feasibility context. Do not default to 16 weeks for every project.
-- As a guide, use 4-6 weeks for a small and focused project, 7-10 weeks for a
-  moderate project with several components, and 11-16 weeks for a complex
-  project with substantial research, custom models, hardware, or integrations.
-- Return exactly duration_weeks sequential weeks numbered from 1 through
-  duration_weeks. Do not add filler weeks.
-- Make each week's title, tasks, and deliverables specific to this project.
-- Build on the student's registered skills, introduce missing skills early,
-  and place tasks in a sensible learning sequence. If the skill list is empty,
-  state that the plan assumes a beginner skill level.
-- Move from scope and research through design, development, integration,
-  testing, evaluation, documentation, and presentation.
-- Every week must include actionable tasks, estimated work days (1 to 7),
-  prerequisite week numbers (referring only to earlier weeks, or [] if none),
-  and concrete deliverables.
-- Include assumptions, including adjusting to the actual academic calendar.
-- Do not invent calendar dates or student personal details.
-"""
-
-        client = self._build_fast_client(api_key)
-        last_error = None
-        for model_name in self._candidate_models(self.timeline_agent.model):
-            try:
-                response = client.models.generate_content(
-                    model=model_name,
-                    contents=prompt,
-                    config=types.GenerateContentConfig(
-                        response_mime_type="application/json",
-                        response_schema=TimelinePlan,
-                    ),
-                )
-                output_text = getattr(response, "text", None)
-                if not output_text:
-                    raise ValueError("Gemini returned an empty timeline.")
-
-                plan = TimelinePlan.model_validate_json(output_text)
-                plan.project_title = title
-                result = plan.model_dump()
-                result["generated_by"] = "Gemini"
-                result["model"] = model_name
-                return result
-            except Exception as err:
-                last_error = err
-
-        raise ValueError(f"Unable to generate timeline via Gemini: {last_error}")
+        """Delegate timeline generation with all currently saved agent reports."""
+        return self.timeline_agent.generate_plan(
+            project_title=project.get("title", "Academic Project"),
+            idea_text=project.get("raw_description", ""),
+            domain=project.get("domain", "General Computing"),
+            feasibility_report=project.get("feasibility_report"),
+            feasibility_score=project.get("feasibility_score"),
+            student_skills=project.get("student_skills"),
+            skill_report=project.get("skill_report"),
+            scope_report=project.get("scope_report"),
+            technology_stack_report=project.get("technology_stack_report"),
+        )
 
     def create_scope(
         self,
