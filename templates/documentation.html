@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project Documents • Mentora</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              200: "#B8DBFF",
+              500: "#2563EB",
+              600: "#1D4ED8",
+              950: "#0A122E"
+            },
+            surface: {
+              card: "#131B2E",
+              dark: "#0A0F1D",
+              border: "#1E293B",
+              input: "#0E1626"
+            }
+          },
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', "sans-serif"],
+            display: ["Outfit", "sans-serif"]
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body class="bg-surface-dark text-slate-100 min-h-screen antialiased">
+  <header class="border-b border-surface-border px-5 py-4">
+    <div class="max-w-5xl mx-auto flex items-center justify-between gap-4">
+      <a href="/" class="font-display text-lg font-extrabold text-white">Mentora<span class="text-teal-400">.</span></a>
+      <a href="/?workspace=studio&amp;project_id={{ project.id }}" class="text-xs text-brand-200 hover:text-white">← Back to Idea &amp; Blueprint Studio</a>
+    </div>
+  </header>
+  <main id="documentation-page" data-project-id="{{ project.id }}" class="max-w-5xl mx-auto px-5 py-8 space-y-6">
+    <section class="rounded-2xl border border-brand-500/30 bg-gradient-to-r from-teal-950/70 to-indigo-950/60 p-6 sm:p-8 space-y-2">
+      <p class="text-[10px] uppercase tracking-widest text-teal-300 font-bold">On-demand documentation generation</p>
+      <h1 class="font-display text-2xl sm:text-3xl font-extrabold text-white">{{ project.title }}</h1>
+      <p class="text-sm text-slate-300">{{ project.domain }} · Generate an editable draft from this project's saved agent results.</p>
+    </section>
+
+    <p id="documentation-status" class="text-sm text-slate-300" role="status" aria-live="polite">Loading saved drafts…</p>
+
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-4" aria-label="Document types">
+      <article class="rounded-2xl border border-surface-border bg-surface-card p-5 space-y-3">
+        <button type="button" data-select-document="synopsis" class="select-document text-left font-display text-lg font-bold text-brand-200 hover:text-white">Project synopsis</button>
+        <p class="text-xs text-slate-400">Problem, objectives, scope, approach, and expected outcomes.</p>
+        <p data-document-status="synopsis" class="text-xs text-slate-400">No saved draft</p>
+        <button data-document-type="synopsis" class="generate-document rounded-xl bg-brand-600 hover:bg-brand-500 px-4 py-2 text-xs font-semibold text-white">Generate synopsis</button>
+      </article>
+      <article class="rounded-2xl border border-surface-border bg-surface-card p-5 space-y-3">
+        <button type="button" data-select-document="methodology" class="select-document text-left font-display text-lg font-bold text-brand-200 hover:text-white">Methodology</button>
+        <p class="text-xs text-slate-400">Research approach, system design, implementation, and evaluation.</p>
+        <p data-document-status="methodology" class="text-xs text-slate-400">No saved draft</p>
+        <button data-document-type="methodology" class="generate-document rounded-xl bg-brand-600 hover:bg-brand-500 px-4 py-2 text-xs font-semibold text-white">Generate methodology</button>
+      </article>
+      <article class="rounded-2xl border border-surface-border bg-surface-card p-5 space-y-3">
+        <button type="button" data-select-document="progress_report" class="select-document text-left font-display text-lg font-bold text-brand-200 hover:text-white">Progress report</button>
+        <p class="text-xs text-slate-400">Provide your progress notes so the draft does not guess what is complete.</p>
+        <p data-document-status="progress_report" class="text-xs text-slate-400">No saved draft</p>
+        <button data-document-type="progress_report" class="generate-document rounded-xl bg-brand-600 hover:bg-brand-500 px-4 py-2 text-xs font-semibold text-white">Generate progress report</button>
+      </article>
+    </section>
+
+    <section class="rounded-2xl border border-surface-border bg-surface-card p-5 sm:p-6 space-y-4">
+      <div id="progress-notes-panel" class="hidden space-y-2">
+        <label for="progress-notes" class="text-sm font-semibold text-white">Your progress notes</label>
+        <textarea id="progress-notes" rows="4" maxlength="10000" class="w-full rounded-xl border border-surface-border bg-surface-input p-3 text-sm text-slate-100" placeholder="What have you completed? What is in progress? Any blockers or next steps?"></textarea>
+      </div>
+      <div class="space-y-2">
+        <label for="revision-instructions" class="text-sm font-semibold text-white">Optional instructions for the draft</label>
+        <textarea id="revision-instructions" rows="2" maxlength="2000" class="w-full rounded-xl border border-surface-border bg-surface-input p-3 text-sm text-slate-100" placeholder="For example: keep it concise, use a formal academic tone, or focus on the prototype scope."></textarea>
+      </div>
+    </section>
+
+    <section id="document-output" class="hidden rounded-2xl border border-surface-border bg-surface-card p-5 sm:p-6 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 id="document-title" class="font-display text-xl font-bold text-white"></h2>
+          <p id="document-meta" class="text-xs text-slate-400 mt-1"></p>
+        </div>
+        <div class="flex gap-2">
+          <button id="save-document" class="rounded-xl border border-teal-400/40 px-3 py-2 text-xs font-semibold text-teal-200 hover:text-white">Save edits</button>
+          <button id="copy-document" class="rounded-xl border border-surface-border px-3 py-2 text-xs font-semibold text-brand-200 hover:text-white">Copy</button>
+          <button id="download-document" class="rounded-xl border border-surface-border px-3 py-2 text-xs font-semibold text-brand-200 hover:text-white">Download .md</button>
+          <button id="download-pdf-document" class="rounded-xl bg-brand-600 hover:bg-brand-500 px-3 py-2 text-xs font-semibold text-white">Download PDF</button>
+        </div>
+      </div>
+      <label for="document-content" class="sr-only">Generated document draft in Markdown</label>
+      <textarea id="document-content" rows="22" class="w-full rounded-xl border border-surface-border bg-surface-input p-4 text-sm leading-relaxed text-slate-200 font-mono"></textarea>
+      <div id="missing-information" class="hidden rounded-xl border border-amber-400/20 bg-amber-400/5 p-4">
+        <h3 class="text-xs font-bold text-amber-200">Details to confirm before using this draft</h3>
+        <ul id="missing-information-list" class="list-disc pl-5 mt-2 space-y-1 text-xs text-slate-300"></ul>
+      </div>
+    </section>
+  </main>
+  <script src="/static/js/documentation.js"></script>
+</body>
+</html>

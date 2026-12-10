@@ -1,18 +1,22 @@
-from flask import Flask, abort, render_template, request, jsonify, session
+from flask import Flask, abort, render_template, request, jsonify, session, send_file, redirect
 from flask_cors import CORS
 import json
 import os
+from io import BytesIO
 
 from config import Config
 from database import init_db, SessionLocal
 from models import User, ProjectIdea, AgentLog
 from agents.orchestrator import AgentOrchestrator
+from agents.documentation_agent import DocumentationAgent
+from agents.document_pdf import render_document_pdf
 
 app = Flask(__name__, static_folder="static", template_folder="templates")
 app.config.from_object(Config)
 CORS(app)
 
 orchestrator = AgentOrchestrator(mode=Config.AGENT_MODE)
+documentation_agent = DocumentationAgent()
 
 with app.app_context():
     init_db()
@@ -63,25 +67,25 @@ def index():
     return render_template("index.html")
 
 
-@app.route("/project/<int:project_id>/review")
-def project_review_page(project_id):
-    """Show the latest saved agent output for one project owned by the user."""
-    db = SessionLocal()
-    try:
-        user = get_session_user(db)
-        if not user:
-            abort(401)
+# @app.route("/project/<int:project_id>/review")
+# def project_review_page(project_id):
+#     """Show the latest saved agent output for one project owned by the user."""
+#     db = SessionLocal()
+#     try:
+#         user = get_session_user(db)
+#         if not user:
+#             abort(401)
 
-        project = db.query(ProjectIdea).filter_by(
-            id=project_id,
-            user_id=user.id,
-        ).first()
-        if not project:
-            abort(404)
+#         project = db.query(ProjectIdea).filter_by(
+#             id=project_id,
+#             user_id=user.id,
+#         ).first()
+#         if not project:
+#             abort(404)
 
-        return render_template("project_review.html", project=project.to_dict())
-    finally:
-        db.close()
+#         return redirect("/")
+#     finally:
+#         db.close()
 
 
 @app.route("/project/<int:project_id>/timeline")
@@ -102,6 +106,27 @@ def timeline_page(project_id):
             abort(404)
 
         return render_template("timeline.html", project=project)
+    finally:
+        db.close()
+
+
+@app.route("/project/<int:project_id>/documentation")
+def documentation_page(project_id):
+    """Show the on-demand document workspace for a project owned by the user."""
+    db = SessionLocal()
+    try:
+        user = get_session_user(db)
+        if not user:
+            abort(401)
+
+        project = db.query(ProjectIdea).filter_by(
+            id=project_id,
+            user_id=user.id,
+        ).first()
+        if not project:
+            abort(404)
+
+        return render_template("documentation.html", project=project.to_dict())
     finally:
         db.close()
 
@@ -506,6 +531,224 @@ def project_timeline(project_id):
             "success": False,
             "error": "Unable to load or create the timeline."
         }), 500
+    finally:
+        db.close()
+
+
+@app.route("/api/project/<int:project_id>/documentation", methods=["GET", "POST", "PUT"])
+def project_documentation(project_id):
+    """Read the latest generated drafts or create one for the signed-in owner."""
+    db = SessionLocal()
+    try:
+        user = get_session_user(db)
+        if not user:
+            return jsonify({"success": False, "error": "Please sign in to access this project."}), 401
+
+        project = db.query(ProjectIdea).filter_by(
+            id=project_id,
+            user_id=user.id,
+        ).first()
+        if not project:
+            return jsonify({"success": False, "error": "Project not found."}), 404
+
+        if request.method == "GET":
+            logs = (
+                db.query(AgentLog)
+                .filter(
+                    AgentLog.project_idea_id == project.id,
+                    AgentLog.agent_name.like("Documentation Generation Agent:%"),
+                )
+                .order_by(AgentLog.created_at.desc(), AgentLog.id.desc())
+                .all()
+            )
+            latest = {}
+            for log in logs:
+                try:
+                    payload = json.loads(log.response_payload or "{}")
+                    doc_type = payload.get("document_type")
+                    if doc_type and doc_type not in latest:
+                        latest[doc_type] = payload
+                except (TypeError, ValueError):
+                    app.logger.warning("Skipping malformed documentation log %s", log.id)
+            return jsonify({"success": True, "documents": latest})
+
+        if request.method == "PUT":
+            data = request.get_json(silent=True) or {}
+            doc_type = data.get("document_type")
+            title = str(data.get("title") or "").strip()
+            content = str(data.get("content_markdown") or "").strip()
+            if doc_type not in {"synopsis", "methodology", "progress_report"}:
+                return jsonify({"success": False, "error": "Unknown document type."}), 400
+            if len(title) < 3 or len(title) > 180 or len(content) < 100 or len(content) > 60000:
+                return jsonify({"success": False, "error": "The title or document content is empty or too long."}), 400
+
+            latest_log = (
+                db.query(AgentLog)
+                .filter_by(
+                    project_idea_id=project.id,
+                    agent_name=f"Documentation Generation Agent: {doc_type}",
+                )
+                .order_by(AgentLog.created_at.desc(), AgentLog.id.desc())
+                .first()
+            )
+            if not latest_log:
+                return jsonify({"success": False, "error": "Generate this document before saving edits."}), 404
+            try:
+                saved_document = json.loads(latest_log.response_payload or "{}")
+            except (TypeError, ValueError):
+                saved_document = {}
+            saved_document.update({"title": title, "content_markdown": content})
+            latest_log.response_payload = json.dumps(saved_document, ensure_ascii=False)
+            db.commit()
+            return jsonify({"success": True, "document": saved_document})
+
+        data = request.get_json(silent=True) or {}
+        doc_type = data.get("document_type")
+        allowed_types = {"synopsis", "methodology", "progress_report"}
+        if doc_type not in allowed_types:
+            return jsonify({
+                "success": False,
+                "error": "Choose synopsis, methodology, or progress_report.",
+            }), 400
+
+        progress_notes = str(data.get("progress_notes") or "").strip()
+        revision_instructions = str(data.get("revision_instructions") or "").strip()
+        if len(progress_notes) > 10000 or len(revision_instructions) > 2000:
+            return jsonify({"success": False, "error": "The supplied notes are too long."}), 400
+
+        student = {
+            "name": user.name,
+            "degree": user.degree or "",
+            "department": user.department or "",
+            "semester": user.semester or "",
+            "institution": user.institution or "",
+            "skills": user.skills,
+            "skill_assessment": user.skill_report,
+        }
+
+        logs = (
+            db.query(AgentLog)
+            .filter(AgentLog.project_idea_id == project.id)
+            .order_by(AgentLog.created_at.desc(), AgentLog.id.desc())
+            .limit(50)
+            .all()
+        )
+        agent_outputs = {}
+        progress_updates = []
+        for log in logs:
+            if log.agent_name.startswith("Documentation Generation Agent:"):
+                continue
+            try:
+                payload = json.loads(log.response_payload or "{}")
+            except (TypeError, ValueError):
+                continue
+
+            if log.agent_name not in agent_outputs:
+                agent_outputs[log.agent_name] = {
+                    "recorded_at": log.created_at.isoformat() if log.created_at else None,
+                    "output": payload,
+                }
+
+            normalized_name = log.agent_name.casefold()
+            if any(term in normalized_name for term in (
+                "tracking", "progress", "check-in", "checkin", "mentor interaction"
+            )):
+                progress_updates.append({
+                    "agent_name": log.agent_name,
+                    "recorded_at": log.created_at.isoformat() if log.created_at else None,
+                    "update": payload,
+                })
+
+        try:
+            document = documentation_agent.generate(
+                document_type=doc_type,
+                project=project.to_dict(),
+                student=student,
+                agent_outputs=agent_outputs,
+                progress_notes=progress_notes,
+                progress_updates=progress_updates,
+                revision_instructions=revision_instructions,
+            )
+        except ValueError as error:
+            message = str(error)
+            status_code = 400 if "API key is missing" in message else 502
+            return jsonify({"success": False, "error": message}), status_code
+        except Exception:
+            app.logger.exception("Documentation Generation Agent failed")
+            return jsonify({
+                "success": False,
+                "error": "Unable to generate the document. Please try again.",
+            }), 502
+
+        db.add(AgentLog(
+            project_idea_id=project.id,
+            agent_name=f"Documentation Generation Agent: {doc_type}",
+            prompt_used=(
+                f"Document type: {doc_type}; project: {project.title}; "
+                f"revision instructions supplied: {bool(revision_instructions)}"
+            ),
+            thought_process=(
+                "Generated a structured academic document from saved project-agent outputs "
+                "and explicitly supplied student progress notes."
+            ),
+            response_payload=json.dumps(document, ensure_ascii=False),
+        ))
+        db.commit()
+        return jsonify({"success": True, "document": document})
+    except Exception:
+        db.rollback()
+        app.logger.exception("Failed to load or generate project documentation")
+        return jsonify({"success": False, "error": "Unable to process the documentation request."}), 500
+    finally:
+        db.close()
+
+
+@app.route(
+    "/api/project/<int:project_id>/documentation/<document_type>/pdf",
+    methods=["POST"],
+)
+def download_project_document_pdf(project_id, document_type):
+    """Render the user's current document draft as a downloadable PDF."""
+    db = SessionLocal()
+    try:
+        user = get_session_user(db)
+        if not user:
+            return jsonify({"success": False, "error": "Please sign in to access this project."}), 401
+
+        project = db.query(ProjectIdea).filter_by(
+            id=project_id,
+            user_id=user.id,
+        ).first()
+        if not project:
+            return jsonify({"success": False, "error": "Project not found."}), 404
+
+        if document_type not in {"synopsis", "methodology", "progress_report"}:
+            return jsonify({"success": False, "error": "Unknown document type."}), 400
+
+        data = request.get_json(silent=True) or {}
+        content = str(data.get("content_markdown") or "").strip()
+        title = str(data.get("title") or "Project Document").strip()[:180]
+        if len(content) < 100 or len(content) > 60000:
+            return jsonify({"success": False, "error": "The document draft is empty or too long to export."}), 400
+
+        pdf_bytes = render_document_pdf(
+            title=title or "Project Document",
+            document_type=document_type,
+            project_title=project.title,
+            markdown=content,
+        )
+        safe_project = "".join(ch.lower() if ch.isalnum() else "-" for ch in project.title)
+        safe_project = "-".join(part for part in safe_project.split("-") if part)[:60] or "project"
+        filename = f"{safe_project}-{document_type.replace('_', '-')}.pdf"
+        return send_file(
+            BytesIO(pdf_bytes),
+            mimetype="application/pdf",
+            as_attachment=True,
+            download_name=filename,
+        )
+    except Exception:
+        app.logger.exception("Failed to render project document PDF")
+        return jsonify({"success": False, "error": "Unable to create the PDF. Please try again."}), 500
     finally:
         db.close()
 
