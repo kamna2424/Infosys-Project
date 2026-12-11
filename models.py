@@ -212,3 +212,34 @@ class AgentLog(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     project_idea = relationship("ProjectIdea", back_populates="agent_logs")
+    
+
+
+class ChatMessage(Base):
+
+    __tablename__ = "chat_messages"
+
+    id = Column(Integer, primary_key=True)
+
+    project_idea_id = Column(
+        Integer,
+        ForeignKey("project_ideas.id"),
+        nullable=False,
+        index=True
+    )
+
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id"),
+        nullable=False,
+        index=True
+    )
+
+    role = Column(String(20), nullable=False)
+
+    content = Column(Text, nullable=False)
+
+    created_at = Column(
+        DateTime,
+        default=datetime.utcnow
+    )

@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Mentora | AI Mentor</title>
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/chatbot.css') }}">
+
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
+</head>
+
+<body data-project-id="{{ project.id }}">
+
+    <div class="chat-container">
+
+        <!-- Header -->
+        <header class="chat-header">
+
+            <div class="mentor-info">
+
+                <div class="mentor-avatar">M</div>
+
+                <div>
+                    <h1>Mentora AI</h1>
+                    <p>Your Academic Project Mentor</p>
+                </div>
+
+            </div>
+
+            <a href="/" class="back-button">
+                ← Dashboard
+            </a>
+
+        </header>
+
+        <!-- Project Information -->
+        <div class="project-info">
+
+            <span class="project-label">
+                CURRENT PROJECT
+            </span>
+
+            <h2>{{ project.title }}</h2>
+
+            <p>{{ project.domain }}</p>
+
+        </div>
+
+        <!-- Conversation Area -->
+        <main id="chatMessages" class="chat-messages" aria-live="polite">
+
+            <div id="welcomeMessage" class="welcome-message">
+
+                <div class="welcome-avatar">M</div>
+
+                <h2>How can I help you today?</h2>
+
+                <p>
+                    I'm your AI academic mentor.
+                    Ask me anything about your project,
+                    technologies, timeline, documentation,
+                    risks or development progress.
+                </p>
+
+                <div class="suggestions">
+
+                    <button class="suggestion">
+                        What should I work on this week?
+                    </button>
+
+                    <button class="suggestion">
+                        Start my weekly check-in
+                    </button>
+
+                    <button class="suggestion">
+                        What are my project's potential risks?
+                    </button>
+
+                    <button class="suggestion">
+                        Help me improve my project
+                    </button>
+
+                </div>
+
+            </div>
+
+        </main>
+
+        <!-- Loading Indicator -->
+        <div id="typingIndicator" class="typing-indicator" hidden>
+
+            <span></span>
+            <span></span>
+            <span></span>
+
+            Mentora is thinking...
+
+        </div>
+
+        <!-- Message Input -->
+        <footer class="chat-footer">
+
+            <form id="chatForm" class="input-container">
+
+
+                <button type="button" id="attachButton" class="attach-button" title="Upload PDF"
+                    aria-label="Upload PDF">
+                    📎
+                </button>
+
+                <input type="file" id="pdfInput" accept=".pdf,application/pdf" hidden>
+
+
+                <textarea id="messageInput" placeholder="Ask your AI mentor..." rows="1" maxlength="5000"
+                    aria-label="Your message" required></textarea>
+
+                <button type="submit" id="sendButton" class="send-button">
+                    Send ➤
+                </button>
+
+            </form>
+
+            <p class="disclaimer">
+                AI-generated guidance may contain errors.
+                Verify important academic information.
+            </p>
+
+        </footer>
+
+    </div>
+
+    <script src="{{ url_for('static', filename='js/chatbot.js') }}" defer></script>
+
+</body>
+
+</html>

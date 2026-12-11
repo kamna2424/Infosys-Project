@@ -34,3 +34,85 @@
 .skill-tag button:hover {
   transform: scale(1.15);
 }
+
+/* Floating AI Mentor Widget */
+
+#mentor-fab {
+    position: fixed;
+    bottom: 25px;
+    right: 25px;
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #6366f1, #8b5cf6);
+    color: white;
+    font-size: 27px;
+    border: 1px solid #a78bfa;
+    box-shadow: 0 8px 30px rgba(139, 92, 246, 0.4);
+    cursor: pointer;
+    z-index: 45;
+    transition: transform 0.2s;
+}
+
+#mentor-fab:hover {
+    transform: scale(1.1);
+}
+
+#mentor-popup {
+    position: fixed;
+    bottom: 105px;
+    right: 25px;
+    width: 420px;
+    height: 620px;
+    max-height: calc(100dvh - 130px);
+    background: #0a0f1d;
+    border: 1px solid #43386b;
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0 15px 50px rgba(0, 0, 0, 0.5);
+    z-index: 45;
+}
+
+#mentor-popup[hidden] {
+    display: none;
+}
+
+.mentor-popup-header {
+    height: 50px;
+    padding: 0 16px;
+    background: #1e1b35;
+    color: #ddd6fe;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.mentor-popup-actions {
+    display: flex;
+    gap: 16px;
+}
+
+.mentor-popup-actions button:hover {
+    color: white;
+}
+
+#mentor-frame {
+    width: 100%;
+    height: calc(100% - 50px);
+    border: none;
+}
+
+@media (max-width: 480px) {
+    #mentor-popup {
+        right: 10px;
+        width: calc(100% - 20px);
+    }
+
+    #mentor-fab {
+        right: 15px;
+        bottom: 15px;
+    }
+}
+

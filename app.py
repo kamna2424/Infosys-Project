@@ -10,6 +10,10 @@ from models import User, ProjectIdea, AgentLog
 from agents.orchestrator import AgentOrchestrator
 from agents.documentation_agent import DocumentationAgent
 from agents.document_pdf import render_document_pdf
+from agents.mentor_chatbot_agent import MentorChatbotAgent
+from agents.chatbot_context import ChatbotContext
+from agents.chatbot_memory import ChatbotMemory
+from agents.chatbot_pdf import ChatbotPDF
 
 app = Flask(__name__, static_folder="static", template_folder="templates")
 app.config.from_object(Config)
@@ -1002,6 +1006,257 @@ def faculty_overview():
     finally:
         db.close()
 
+
+@app.route("/api/project/<int:project_id>/chat", methods=["POST"])
+def mentor_chat(project_id):
+
+    db = SessionLocal()
+
+    try:
+        user = get_session_user(db)
+
+        if not user:
+            return jsonify({
+                "success": False,
+                "error": "Please log in"
+            }), 401
+
+        project = db.query(ProjectIdea).filter_by(
+            id=project_id,
+            user_id=user.id
+        ).first()
+
+        if not project:
+            return jsonify({
+                "success": False,
+                "error": "Project not found"
+            }), 404
+
+        data = request.get_json(silent=True)
+
+        if not isinstance(data, dict):
+            return jsonify({
+                "success": False,
+                "error": "Invalid request"
+            }), 400
+
+        question = data.get("message", "")
+
+        if not isinstance(question, str) or not question.strip():
+            return jsonify({
+                "success": False,
+                "error": "Message cannot be empty"
+            }), 400
+
+        question = question.strip()
+
+        if len(question) > 5000:
+            return jsonify({
+                "success": False,
+                "error": "Message is too long"
+            }), 400
+
+        user_id = user.id
+
+        collector = ChatbotContext()
+        memory = ChatbotMemory()
+
+        context = collector.collect(
+            db=db,
+            project_id=project_id,
+            user_id=user_id
+        )
+
+        history = memory.load_history(
+            db=db,
+            project_id=project_id,
+            user_id=user_id
+        )
+
+        db.close()
+
+        chatbot = MentorChatbotAgent()
+
+        response = chatbot.chat(
+            question=question,
+            project_context=context,
+            history=history
+        )
+
+        memory.save_conversation(
+            db=db,
+            project_id=project_id,
+            user_id=user_id,
+            question=question,
+            response=response
+        )
+
+        return jsonify({
+            "success": True,
+            "response": response
+        })
+
+    except Exception:
+        db.rollback()
+        app.logger.exception("Mentor chatbot failed")
+
+        return jsonify({
+            "success": False,
+            "error": "Unable to process your message"
+        }), 500
+
+    finally:
+        db.close()
+
+@app.route(
+    "/api/project/<int:project_id>/chat/history",
+    methods=["GET"]
+)
+def mentor_chat_history(project_id):
+
+    db = SessionLocal()
+
+    try:
+        user = get_session_user(db)
+
+        if not user:
+            return jsonify({
+                "success": False,
+                "error": "Please log in"
+            }), 401
+
+        project = db.query(ProjectIdea).filter_by(
+            id=project_id,
+            user_id=user.id
+        ).first()
+
+        if not project:
+            return jsonify({
+                "success": False,
+                "error": "Project not found"
+            }), 404
+
+        memory = ChatbotMemory()
+
+        history = memory.load_history(
+            db=db,
+            project_id=project_id,
+            user_id=user.id,
+            limit=100
+        )
+
+        return jsonify({
+            "success": True,
+            "history": history
+        })
+
+    except Exception:
+        app.logger.exception("Chat history retrieval failed")
+
+        return jsonify({
+            "success": False,
+            "error": "Unable to retrieve chat history"
+        }), 500
+
+    finally:
+        db.close()
+
+@app.route("/project/<int:project_id>/chatbot")
+def chatbot_page(project_id):
+
+    db = SessionLocal()
+
+    try:
+        user = get_session_user(db)
+
+        if not user:
+            abort(401)
+
+        project = db.query(ProjectIdea).filter_by(
+            id=project_id,
+            user_id=user.id
+        ).first()
+
+        if not project:
+            abort(404)
+
+        return render_template(
+            "chatbot.html",
+            project=project
+        )
+
+    finally:
+        db.close()
+
+@app.route("/api/project/<int:project_id>/chat/upload", methods=["POST"])
+def upload_chatbot_pdf(project_id):
+
+    db = SessionLocal()
+
+    try:
+        user = get_session_user(db)
+
+        if not user:
+            return jsonify({
+                "success": False,
+                "error": "Please log in"
+            }), 401
+
+        project = db.query(ProjectIdea).filter_by(
+            id=project_id,
+            user_id=user.id
+        ).first()
+
+        if not project:
+            return jsonify({
+                "success": False,
+                "error": "Project not found"
+            }), 404
+
+        if request.content_length and request.content_length > 11 * 1024 * 1024:
+            return jsonify({
+                "success": False,
+                "error": "File is too large"
+            }), 413
+
+        file = request.files.get("file")
+
+        if not file or not file.filename:
+            return jsonify({
+                "success": False,
+                "error": "Please select a PDF file"
+            }), 400
+
+        processor = ChatbotPDF()
+
+        result = processor.process_pdf(
+            file=file,
+            user_id=user.id,
+            project_id=project_id
+        )
+
+        return jsonify({
+            "success": True,
+            "document": result,
+            "message": "PDF uploaded successfully"
+        })
+
+    except ValueError as error:
+        return jsonify({
+            "success": False,
+            "error": str(error)
+        }), 400
+
+    except Exception:
+        app.logger.exception("Chatbot PDF upload failed")
+
+        return jsonify({
+            "success": False,
+            "error": "Unable to process PDF"
+        }), 500
+
+    finally:
+        db.close()
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
