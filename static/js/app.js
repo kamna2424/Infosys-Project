@@ -358,6 +358,19 @@ async function initStudentWorkspace() {
   syncSkillHubFromUser();
   initProfileForm();
   await loadUserIdeas();
+  const pageParams = new URLSearchParams(window.location.search);
+
+if (pageParams.get("workspace") === "studio") {
+  activeWorkspaceTab = "studio";
+
+  const requestedProjectId = Number(pageParams.get("project_id"));
+  if (
+    Number.isInteger(requestedProjectId) &&
+    studentProjects.some((project) => project.id === requestedProjectId)
+  ) {
+    activeProjectId = requestedProjectId;
+  }
+}
   switchWorkspaceTab(activeWorkspaceTab);
 }
 
@@ -868,6 +881,16 @@ async function loadUserIdeas() {
 function getActiveProject() {
   return studentProjects.find((p) => p.id === activeProjectId) || null;
 }
+function openDocumentationForActiveProject() {
+  const project = getActiveProject();
+
+  if (!project) {
+    alert("Select a submitted project first.");
+    return;
+  }
+
+  window.location.href = `/project/${project.id}/documentation`;
+}
 
 function openProjectInStudio(projectId) {
   activeProjectId = projectId;
@@ -1175,7 +1198,7 @@ async function generateActiveProjectScope() {
   status.className = "text-xs text-slate-300";
   status.innerText = "Scope Definition Agent is analyzing your project…";
   status.classList.remove("hidden");
-  container.replaceChildren(makeLoadingAgentBox("Generating Project Scope…", "Defining objectives, boundaries, and requirements via Gemini."));
+  container.replaceChildren(makeLoadingAgentBox("Generating Project Scope…", "Defining objectives, boundaries, and requirements."));
 
   try {
     const res = await fetch(`/api/project/${active.id}/scope`, { method: "POST" });
@@ -1389,7 +1412,7 @@ async function generateActiveProjectTimeline() {
   status.className = "text-xs text-slate-300";
   status.innerText = "Timeline Agent is building your week-by-week plan…";
   status.classList.remove("hidden");
-  container.replaceChildren(makeLoadingAgentBox("Generating Adaptive Timeline…", "Planning sequential milestones, tasks, and deliverables via Gemini."));
+  container.replaceChildren(makeLoadingAgentBox("Generating Adaptive Timeline…", "Planning sequential milestones, tasks, and deliverables."));
 
   try {
     const res = await fetch(`/api/project/${active.id}/timeline`, { method: "POST" });
