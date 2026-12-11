@@ -7,10 +7,14 @@ from config import Config
 from database import init_db, SessionLocal
 from models import User, ProjectIdea, AgentLog
 from agents.orchestrator import AgentOrchestrator
+from progress.routes import progress_bp
 
 app = Flask(__name__, static_folder="static", template_folder="templates")
 app.config.from_object(Config)
 CORS(app)
+
+# Register Project Progress Tracking APIs
+app.register_blueprint(progress_bp)
 
 orchestrator = AgentOrchestrator(mode=Config.AGENT_MODE)
 

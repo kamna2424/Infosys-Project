@@ -1,16 +1,32 @@
 from datetime import datetime
 import json
-from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey
+
+from sqlalchemy import (
+    Column,
+    Integer,
+    String,
+    Text,
+    Boolean,
+    DateTime,
+    ForeignKey
+)
+
 from sqlalchemy.orm import declarative_base, relationship
 from werkzeug.security import generate_password_hash, check_password_hash
 
+
 Base = declarative_base()
+
+
+# ============================================================
+# USER MODEL
+# ============================================================
 
 class User(Base):
     __tablename__ = "users"
 
     id = Column(Integer, primary_key=True)
-    role = Column(String(20), nullable=False, default="student")  # 'student' or 'faculty'
+    role = Column(String(20), nullable=False, default="student")
     name = Column(String(120), nullable=False)
     email = Column(String(120), unique=True, nullable=False)
     password_hash = Column(String(255), nullable=False)
@@ -33,7 +49,11 @@ class User(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     # Relationships
-    project_ideas = relationship("ProjectIdea", back_populates="student", cascade="all, delete-orphan")
+    project_ideas = relationship(
+        "ProjectIdea",
+        back_populates="student",
+        cascade="all, delete-orphan"
+    )
 
     def set_password(self, password: str):
         self.password_hash = generate_password_hash(password)
@@ -42,6 +62,7 @@ class User(Base):
         if not self.password_hash:
             return False
         return check_password_hash(self.password_hash, password)
+
     @property
     def interests(self):
         try:
@@ -51,7 +72,9 @@ class User(Base):
 
     @interests.setter
     def interests(self, value):
-        self.interests_json = json.dumps(value if isinstance(value, list) else [])
+        self.interests_json = json.dumps(
+            value if isinstance(value, list) else []
+        )
 
     @property
     def skills(self):
@@ -62,7 +85,9 @@ class User(Base):
 
     @skills.setter
     def skills(self, value):
-        self.skills_json = json.dumps(value if isinstance(value, list) else [])
+        self.skills_json = json.dumps(
+            value if isinstance(value, list) else []
+        )
 
     @property
     def skill_profile(self):
@@ -74,7 +99,9 @@ class User(Base):
 
     @skill_profile.setter
     def skill_profile(self, value):
-        self.skill_profile_json = json.dumps(value if isinstance(value, dict) else {})
+        self.skill_profile_json = json.dumps(
+            value if isinstance(value, dict) else {}
+        )
 
     @property
     def skill_report(self):
@@ -86,7 +113,9 @@ class User(Base):
 
     @skill_report.setter
     def skill_report(self, value):
-        self.skill_report_json = json.dumps(value if isinstance(value, dict) else {})
+        self.skill_report_json = json.dumps(
+            value if isinstance(value, dict) else {}
+        )
 
     def to_dict(self):
         return {
@@ -105,32 +134,63 @@ class User(Base):
             "skill_report": self.skill_report,
             "achievements": self.achievements or "",
             "profile_completed": self.profile_completed,
-            "created_at": self.created_at.isoformat() if self.created_at else None
+            "created_at": (
+                self.created_at.isoformat()
+                if self.created_at else None
+            )
         }
 
+
+# ============================================================
+# PROJECT IDEA MODEL
+# ============================================================
 
 class ProjectIdea(Base):
     __tablename__ = "project_ideas"
 
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+
     title = Column(String(200), nullable=False)
     raw_description = Column(Text, nullable=False)
     domain = Column(String(150), nullable=False)
 
     status = Column(String(50), default="reviewed")
     feasibility_score = Column(Integer, default=0)
+
     feasibility_report_json = Column(Text, default="{}")
     scope_json = Column(Text, nullable=True)
     timeline_json = Column(Text, nullable=True)
+
     technology_stack_report_json = Column(Text, default="{}")
     technology_stack_status = Column(String(50), default="not_started")
 
     created_at = Column(DateTime, default=datetime.utcnow)
 
-    # Relationships
-    student = relationship("User", back_populates="project_ideas")
-    agent_logs = relationship("AgentLog", back_populates="project_idea", cascade="all, delete-orphan")
+    # Existing Relationships
+    student = relationship(
+        "User",
+        back_populates="project_ideas"
+    )
+
+    agent_logs = relationship(
+        "AgentLog",
+        back_populates="project_idea",
+        cascade="all, delete-orphan"
+    )
+
+    # NEW: Project Progress Tracking Relationships
+    tasks = relationship(
+        "ProjectTask",
+        back_populates="project",
+        cascade="all, delete-orphan"
+    )
+
+    progress_updates = relationship(
+        "ProgressUpdate",
+        back_populates="project",
+        cascade="all, delete-orphan"
+    )
 
     @property
     def feasibility_report(self):
@@ -141,7 +201,9 @@ class ProjectIdea(Base):
 
     @feasibility_report.setter
     def feasibility_report(self, value):
-        self.feasibility_report_json = json.dumps(value if isinstance(value, dict) else {})
+        self.feasibility_report_json = json.dumps(
+            value if isinstance(value, dict) else {}
+        )
 
     @property
     def scope(self):
@@ -152,7 +214,10 @@ class ProjectIdea(Base):
 
     @scope.setter
     def scope(self, value):
-        self.scope_json = json.dumps(value) if isinstance(value, dict) else None
+        self.scope_json = (
+            json.dumps(value)
+            if isinstance(value, dict) else None
+        )
 
     @property
     def timeline(self):
@@ -163,7 +228,10 @@ class ProjectIdea(Base):
 
     @timeline.setter
     def timeline(self, value):
-        self.timeline_json = json.dumps(value) if isinstance(value, dict) else None
+        self.timeline_json = (
+            json.dumps(value)
+            if isinstance(value, dict) else None
+        )
 
     @property
     def technology_stack_report(self):
@@ -179,13 +247,20 @@ class ProjectIdea(Base):
         self.technology_stack_report_json = json.dumps(
             value if isinstance(value, dict) else {}
         )
+
     def to_dict(self):
         return {
             "id": self.id,
             "user_id": self.user_id,
-            "student_name": self.student.name if self.student else "Student",
-            "student_dept": self.student.department if self.student else "",
-            "student_roll": self.student.roll_number if self.student else "",
+            "student_name": (
+                self.student.name if self.student else "Student"
+            ),
+            "student_dept": (
+                self.student.department if self.student else ""
+            ),
+            "student_roll": (
+                self.student.roll_number if self.student else ""
+            ),
             "title": self.title,
             "raw_description": self.raw_description,
             "domain": self.domain,
@@ -195,20 +270,105 @@ class ProjectIdea(Base):
             "scope": self.scope,
             "timeline": self.timeline,
             "technology_stack_report": self.technology_stack_report,
-            "technology_stack_status": self.technology_stack_status or "not_started",
-            "created_at": self.created_at.strftime("%b %d, %Y - %H:%M") if self.created_at else ""
+            "technology_stack_status": (
+                self.technology_stack_status or "not_started"
+            ),
+            "created_at": (
+                self.created_at.strftime("%b %d, %Y - %H:%M")
+                if self.created_at else ""
+            )
         }
 
+
+# ============================================================
+# AGENT LOG MODEL
+# ============================================================
 
 class AgentLog(Base):
     __tablename__ = "agent_logs"
 
     id = Column(Integer, primary_key=True)
-    project_idea_id = Column(Integer, ForeignKey("project_ideas.id"), nullable=False)
+    project_idea_id = Column(
+        Integer,
+        ForeignKey("project_ideas.id"),
+        nullable=False
+    )
+
     agent_name = Column(String(80), nullable=False)
     prompt_used = Column(Text, nullable=True)
     thought_process = Column(Text, nullable=True)
     response_payload = Column(Text, nullable=True)
+
     created_at = Column(DateTime, default=datetime.utcnow)
 
-    project_idea = relationship("ProjectIdea", back_populates="agent_logs")
+    project_idea = relationship(
+        "ProjectIdea",
+        back_populates="agent_logs"
+    )
+
+
+# ============================================================
+# NEW: PROJECT TASK MODEL
+# ============================================================
+
+class ProjectTask(Base):
+    __tablename__ = "project_tasks"
+
+    id = Column(Integer, primary_key=True)
+
+    project_id = Column(
+        Integer,
+        ForeignKey("project_ideas.id"),
+        nullable=False
+    )
+
+    week_number = Column(Integer, nullable=False)
+
+    # Identifies the task's position within its timeline week
+    task_index = Column(Integer, nullable=False)
+
+    task_title = Column(Text, nullable=False)
+
+    status = Column(
+        String(30),
+        nullable=False,
+        default="pending"
+    )
+
+    completed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    project = relationship(
+        "ProjectIdea",
+        back_populates="tasks"
+    )
+
+
+# ============================================================
+# NEW: PROGRESS UPDATE MODEL
+# ============================================================
+
+class ProgressUpdate(Base):
+    __tablename__ = "progress_updates"
+
+    id = Column(Integer, primary_key=True)
+
+    project_id = Column(
+        Integer,
+        ForeignKey("project_ideas.id"),
+        nullable=False
+    )
+
+    week_number = Column(Integer, nullable=False)
+
+    completed_summary = Column(Text, default="")
+    pending_summary = Column(Text, default="")
+    challenges = Column(Text, default="")
+    student_comments = Column(Text, default="")
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    project = relationship(
+        "ProjectIdea",
+        back_populates="progress_updates"
+    )
