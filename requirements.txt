@@ -12,3 +12,5 @@ python-dotenv
 pydantic
 langchain-google-genai==4.5.3
 reportlab>=4.2.0
+faiss-cpu>=1.16.1
+pypdf>=5.0.0

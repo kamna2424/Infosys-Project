@@ -307,8 +307,36 @@ class AgentLog(Base):
     )
 
 
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+
+    id = Column(Integer, primary_key=True)
+
+    project_idea_id = Column(
+        Integer,
+        ForeignKey("project_ideas.id"),
+        nullable=False,
+        index=True
+    )
+
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id"),
+        nullable=False,
+        index=True
+    )
+
+    role = Column(String(20), nullable=False)
+    content = Column(Text, nullable=False)
+
+    created_at = Column(
+        DateTime,
+        default=datetime.utcnow
+    )
+
+
 # ============================================================
-# NEW: PROJECT TASK MODEL
+# PROJECT TASK MODEL
 # ============================================================
 
 class ProjectTask(Base):
@@ -323,10 +351,7 @@ class ProjectTask(Base):
     )
 
     week_number = Column(Integer, nullable=False)
-
-    # Identifies the task's position within its timeline week
     task_index = Column(Integer, nullable=False)
-
     task_title = Column(Text, nullable=False)
 
     status = Column(
@@ -345,7 +370,7 @@ class ProjectTask(Base):
 
 
 # ============================================================
-# NEW: PROGRESS UPDATE MODEL
+# PROGRESS UPDATE MODEL
 # ============================================================
 
 class ProgressUpdate(Base):

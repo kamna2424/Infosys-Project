@@ -891,6 +891,16 @@ function openDocumentationForActiveProject() {
 
   window.location.href = `/project/${project.id}/documentation`;
 }
+function openChatbotForActiveProject() {
+  const project = getActiveProject();
+
+  if (!project) {
+    alert("Select a submitted project first.");
+    return;
+  }
+
+  window.location.href = `/project/${project.id}/chatbot`;
+}
 
 function openProjectInStudio(projectId) {
   activeProjectId = projectId;
@@ -1875,3 +1885,50 @@ function renderTechnologyStackReport(report) {
 
   container.appendChild(reasoning);
 }
+function toggleMentorWidget() {
+    const popup = document.getElementById("mentor-popup");
+    const frame = document.getElementById("mentor-frame");
+
+    if (!popup.hidden) {
+        popup.hidden = true;
+        return;
+    }
+
+    const project = getActiveProject();
+
+    if (!project) {
+        alert("Please select a submitted project in the Idea & Blueprint Studio first.");
+        return;
+    }
+
+    frame.src = `/project/${project.id}/chatbot?embedded=1`;
+    popup.hidden = false;
+}
+
+function updateMentorWidgetVisibility() {
+    const workspace = document.getElementById("view-student-studio");
+    const widget = document.getElementById("floating-mentor");
+
+    const visible = !workspace.classList.contains("hidden");
+
+    widget.classList.toggle("hidden", !visible);
+
+    if (!visible) {
+        document.getElementById("mentor-popup").hidden = true;
+        document.getElementById("mentor-frame").removeAttribute("src");
+    }
+}
+
+const mentorWorkspaceObserver = new MutationObserver(
+    updateMentorWidgetVisibility
+);
+
+mentorWorkspaceObserver.observe(
+    document.getElementById("view-student-studio"),
+    {
+        attributes: true,
+        attributeFilter: ["class"]
+    }
+);
+
+updateMentorWidgetVisibility();
