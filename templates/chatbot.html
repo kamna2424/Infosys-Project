@@ -32,9 +32,9 @@
 
             </div>
 
-            <a href="/" class="back-button">
-                ← Dashboard
-            </a>
+            {% if request.args.get('embedded') != '1' %}
+                <a href="/" class="back-button">← Dashboard</a>
+            {% endif %}
 
         </header>
 

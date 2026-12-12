@@ -15,6 +15,8 @@ from agents.mentor_chatbot_agent import MentorChatbotAgent
 from agents.chatbot_context import ChatbotContext
 from agents.chatbot_memory import ChatbotMemory
 from agents.chatbot_pdf import ChatbotPDF
+from agents.chatbot_progress import ChatbotProgress
+from agents.chatbot_task_matcher import ChatbotTaskMatcher
 
 app = Flask(__name__, static_folder="static", template_folder="templates")
 app.config.from_object(Config)
@@ -1064,6 +1066,95 @@ def mentor_chat(project_id):
 
         collector = ChatbotContext()
         memory = ChatbotMemory()
+
+        # Automatic progress tracking
+        progress_handler = ChatbotProgress()
+
+        project_progress = progress_handler.get_project_tasks(
+            db=db,
+            project_id=project_id,
+            user_id=user_id
+        )
+
+        tasks = project_progress["tasks"]
+
+        db.close()
+
+        matched_task_ids = []
+
+        try:
+            matcher = ChatbotTaskMatcher()
+
+            matched_task_ids = matcher.identify_completed_tasks(
+                message=question,
+                tasks=tasks
+            )
+
+        except Exception:
+            app.logger.exception("Chatbot task matching failed")
+
+        if matched_task_ids:
+
+            update_result = progress_handler.complete_tasks(
+                db=db,
+                project_id=project_id,
+                user_id=user_id,
+                task_ids=matched_task_ids
+            )
+
+            response_parts = []
+
+            if update_result["completed_tasks"]:
+
+                response_parts.append(
+                    "Great work! I have updated your progress tracker."
+                )
+
+                for title in update_result["completed_tasks"]:
+                    response_parts.append(
+                        f"- Completed: {title}"
+                    )
+
+            if update_result["already_completed"]:
+
+                response_parts.append(
+                    "The following tasks were already completed:"
+                )
+
+                for title in update_result["already_completed"]:
+                    response_parts.append(f"- {title}")
+
+            progress = update_result["progress"]
+
+            response_parts.append(
+                f"Your overall project progress is now "
+                f"{progress['completion_percentage']}%."
+            )
+
+            response_parts.append(
+                f"Completed tasks: "
+                f"{progress['completed_tasks']}/"
+                f"{progress['total_tasks']}"
+            )
+
+            response = "\n\n".join(response_parts)
+
+            memory.save_conversation(
+                db=db,
+                project_id=project_id,
+                user_id=user_id,
+                question=question,
+                response=response
+            )
+
+            return jsonify({
+                "success": True,
+                "response": response,
+                "progress_updated": bool(
+                    update_result["completed_tasks"]
+                ),
+                "progress": progress
+            })
 
         context = collector.collect(
             db=db,
