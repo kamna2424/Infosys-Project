@@ -1,3 +1,13 @@
+
+
+
+
+
+
+
+
+
+
 // Mentora - Application State
 let currentUser = null;
 let systemConfig = null;
@@ -1259,6 +1269,38 @@ function renderTimelineTab() {
   const wrap = document.createElement("div");
   wrap.className = "space-y-4";
 
+  // Compact live progress card shown directly in the embedded Timeline tab.
+  const progressCard = document.createElement("section");
+  progressCard.className = "rounded-2xl border border-brand-500/25 bg-gradient-to-r from-slate-900 via-indigo-950/70 to-slate-900 p-5 sm:p-6";
+  progressCard.innerHTML = `
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+      <div>
+        <p class="text-[10px] uppercase tracking-[.2em] font-bold text-teal-300">Live project progress</p>
+        <h4 class="mt-1 text-base font-bold text-white">Execution at a glance</h4>
+        <p id="embedded-progress-caption-${active.id}" class="mt-1 text-xs text-slate-400">Loading your task progress…</p>
+      </div>
+      <div class="flex items-center gap-4">
+        <div class="relative h-24 w-24 shrink-0" role="img" aria-label="Project completion progress">
+          <svg viewBox="0 0 120 120" class="h-full w-full -rotate-90" aria-hidden="true">
+            <circle cx="60" cy="60" r="49" fill="none" stroke="rgba(148,163,184,.18)" stroke-width="9"></circle>
+            <circle id="embedded-progress-ring-${active.id}" cx="60" cy="60" r="49" fill="none" stroke="url(#embeddedRingGradient${active.id})" stroke-width="9" stroke-linecap="round" stroke-dasharray="307.88" stroke-dashoffset="307.88" style="transition:stroke-dashoffset .9s cubic-bezier(.2,.8,.2,1)"></circle>
+            <defs><linearGradient id="embeddedRingGradient${active.id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#60A5FA"></stop><stop offset="55%" stop-color="#818CF8"></stop><stop offset="100%" stop-color="#2DD4BF"></stop></linearGradient></defs>
+          </svg>
+          <div class="absolute inset-0 grid place-content-center text-center">
+            <span id="embedded-progress-percent-${active.id}" class="font-display text-2xl font-extrabold text-white">0%</span>
+            <span class="text-[9px] uppercase tracking-wider text-slate-500">done</span>
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-3 text-center">
+          <div><p id="embedded-completed-${active.id}" class="text-xl font-bold text-emerald-300">—</p><p class="text-[10px] text-slate-500">Completed</p></div>
+          <div><p id="embedded-active-${active.id}" class="text-xl font-bold text-amber-300">—</p><p class="text-[10px] text-slate-500">In progress</p></div>
+          <div><p id="embedded-pending-${active.id}" class="text-xl font-bold text-slate-300">—</p><p class="text-[10px] text-slate-500">Pending</p></div>
+        </div>
+      </div>
+    </div>`;
+  wrap.appendChild(progressCard);
+  loadEmbeddedProjectProgress(active.id);
+
   const summaryCard = document.createElement("div");
   summaryCard.className = "rounded-2xl border border-surface-border bg-surface-card p-5 space-y-2";
   const heading = document.createElement("h4");
@@ -1316,6 +1358,56 @@ function renderTimelineTab() {
 
   wrap.appendChild(weeksGrid);
   container.appendChild(wrap);
+}
+
+function animateEmbeddedProgressRing(ring, label, targetPercent, radius, duration = 1500) {
+  const circumference = 2 * Math.PI * radius;
+  const target = Math.max(0, Math.min(100, Number(targetPercent) || 0));
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  ring.style.strokeDasharray = String(circumference);
+  if (reducedMotion) {
+    ring.style.strokeDashoffset = String(circumference * (1 - target / 100));
+    label.textContent = `${target.toFixed(2)}%`;
+    return;
+  }
+  ring.style.transition = "none";
+  ring.style.strokeDashoffset = String(circumference);
+  label.textContent = "0.00%";
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    ring.style.transition = `stroke-dashoffset ${duration}ms cubic-bezier(.2,.8,.2,1)`;
+    ring.style.strokeDashoffset = String(circumference * (1 - target / 100));
+    const start = performance.now();
+    const tick = (now) => {
+      const raw = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - raw, 3);
+      label.textContent = `${(target * eased).toFixed(2)}%`;
+      if (raw < 1) requestAnimationFrame(tick);
+      else label.textContent = `${target.toFixed(2)}%`;
+    };
+    requestAnimationFrame(tick);
+  }));
+}
+
+async function loadEmbeddedProjectProgress(projectId) {
+  try {
+    const response = await fetch(`/api/project/${projectId}/progress`, { credentials: "same-origin" });
+    const data = await response.json();
+    if (!response.ok || !data.success) throw new Error(data.error || "Unable to load progress.");
+    const progress = data.progress || {};
+    const percentage = Math.max(0, Math.min(100, Number(progress.completion_percentage) || 0));
+    const percentEl = document.getElementById(`embedded-progress-percent-${projectId}`);
+    const ring = document.getElementById(`embedded-progress-ring-${projectId}`);
+    if (!percentEl || !ring) return; // Project selection changed while the request was running.
+    animateEmbeddedProgressRing(ring, percentEl, percentage, 49, 1500);
+    document.getElementById(`embedded-completed-${projectId}`).textContent = progress.completed_tasks ?? 0;
+    document.getElementById(`embedded-active-${projectId}`).textContent = progress.in_progress_tasks ?? 0;
+    document.getElementById(`embedded-pending-${projectId}`).textContent = progress.pending_tasks ?? 0;
+    document.getElementById(`embedded-progress-caption-${projectId}`).textContent =
+      `${progress.completed_tasks ?? 0} of ${progress.total_tasks ?? 0} tasks completed`;
+  } catch (error) {
+    const caption = document.getElementById(`embedded-progress-caption-${projectId}`);
+    if (caption) caption.textContent = error.message || "Progress is temporarily unavailable.";
+  }
 }
 
 async function generateActiveProjectTimeline() {
@@ -1793,7 +1885,6 @@ function renderTechnologyStackReport(report) {
 
   container.appendChild(reasoning);
 }
-
 function toggleMentorWidget() {
     const popup = document.getElementById("mentor-popup");
     const frame = document.getElementById("mentor-frame");
