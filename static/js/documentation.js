@@ -22,7 +22,16 @@ async function initializeDocumentationPage() {
     if (!response.ok || !data.success) throw new Error(data.error || "Could not load saved drafts.");
     savedDocuments = data.documents || {};
     updateDocumentCards();
-    const firstSaved = ["synopsis", "methodology", "progress_report"].find((type) => savedDocuments[type]);
+    const firstSaved = [
+      "synopsis",
+      "methodology",
+      "progress_report",
+      "project_proposal",
+      "srs",
+      "system_design",
+      "test_plan",
+      "final_report",
+    ].find((type) => savedDocuments[type]);
     if (firstSaved) selectDocument(firstSaved);
     else setStatus("Choose a document type, then generate its first draft.");
   } catch (error) {
@@ -49,27 +58,16 @@ function selectDocument(documentType) {
   if (!documentData) {
     activeDocument = null;
     document.getElementById("document-output").classList.add("hidden");
-    if (documentType === "progress_report") {
-      document.getElementById("progress-notes-panel").classList.remove("hidden");
-    }
     setStatus(`No saved ${documentType.replaceAll("_", " ")} draft yet. Use Generate to create one.`);
     return;
   }
   showDocument(documentData);
-  document.getElementById("progress-notes-panel").classList.toggle("hidden", documentType !== "progress_report");
   setStatus(`Showing your saved ${documentType.replaceAll("_", " ")} draft. Click Save edits to keep changes, or Regenerate to request a new draft.`);
 }
 
 async function generateDocument(projectId, button) {
   const documentType = button.dataset.documentType;
   const status = document.getElementById("documentation-status");
-  const progressNotes = document.getElementById("progress-notes").value.trim();
-  if (documentType === "progress_report" && !progressNotes) {
-    document.getElementById("progress-notes-panel").classList.remove("hidden");
-    document.getElementById("progress-notes").focus();
-    setStatus("Add your progress notes first so the report reflects your actual work.", true);
-    return;
-  }
 
   const originalText = button.textContent;
   button.disabled = true;
@@ -82,7 +80,6 @@ async function generateDocument(projectId, button) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         document_type: documentType,
-        progress_notes: documentType === "progress_report" ? progressNotes : "",
         revision_instructions: document.getElementById("revision-instructions").value.trim(),
       }),
     });

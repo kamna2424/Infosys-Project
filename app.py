@@ -6,7 +6,7 @@ from io import BytesIO
 
 from config import Config
 from database import init_db, SessionLocal
-from models import User, ProjectIdea, AgentLog
+from models import User, ProjectIdea, AgentLog, ProgressUpdate, ProjectTask
 from agents.orchestrator import AgentOrchestrator
 from progress.routes import progress_bp
 from agents.documentation_agent import DocumentationAgent
@@ -587,7 +587,16 @@ def project_documentation(project_id):
             doc_type = data.get("document_type")
             title = str(data.get("title") or "").strip()
             content = str(data.get("content_markdown") or "").strip()
-            if doc_type not in {"synopsis", "methodology", "progress_report"}:
+            if doc_type not in {
+                "synopsis",
+                "methodology",
+                "progress_report",
+                "project_proposal",
+                "srs",
+                "system_design",
+                "test_plan",
+                "final_report",
+            }:
                 return jsonify({"success": False, "error": "Unknown document type."}), 400
             if len(title) < 3 or len(title) > 180 or len(content) < 100 or len(content) > 60000:
                 return jsonify({"success": False, "error": "The title or document content is empty or too long."}), 400
@@ -614,17 +623,25 @@ def project_documentation(project_id):
 
         data = request.get_json(silent=True) or {}
         doc_type = data.get("document_type")
-        allowed_types = {"synopsis", "methodology", "progress_report"}
+        allowed_types = {
+            "synopsis",
+            "methodology",
+            "progress_report",
+            "project_proposal",
+            "srs",
+            "system_design",
+            "test_plan",
+            "final_report",
+        }
         if doc_type not in allowed_types:
             return jsonify({
                 "success": False,
-                "error": "Choose synopsis, methodology, or progress_report.",
+                "error": "Choose a supported document type.",
             }), 400
 
-        progress_notes = str(data.get("progress_notes") or "").strip()
         revision_instructions = str(data.get("revision_instructions") or "").strip()
-        if len(progress_notes) > 10000 or len(revision_instructions) > 2000:
-            return jsonify({"success": False, "error": "The supplied notes are too long."}), 400
+        if len(revision_instructions) > 2000:
+            return jsonify({"success": False, "error": "The revision instructions are too long."}), 400
 
         student = {
             "name": user.name,
@@ -644,7 +661,67 @@ def project_documentation(project_id):
             .all()
         )
         agent_outputs = {}
-        progress_updates = []
+        progress_records = (
+    db.query(ProgressUpdate)
+    .filter(ProgressUpdate.project_id == project.id)
+    .order_by(ProgressUpdate.created_at.desc(), ProgressUpdate.id.desc())
+    .limit(50)
+    .all()
+)
+
+        progress_updates = [
+            {
+                "week_number": update.week_number,
+                "completed_summary": update.completed_summary or "",
+                "pending_summary": update.pending_summary or "",
+                "challenges": update.challenges or "",
+                "student_comments": update.student_comments or "",
+                "recorded_at": (
+                    update.created_at.isoformat() if update.created_at else None
+                ),
+            }
+            for update in reversed(progress_records)
+        ]
+        project_tasks = (
+            db.query(ProjectTask)
+            .filter(ProjectTask.project_id == project.id)
+            .order_by(ProjectTask.week_number.asc(), ProjectTask.task_index.asc())
+            .all()
+        )
+
+        def normalize_task_status(task):
+            return (task.status or "").strip().casefold().replace("_", " ")
+
+        progress_updates.append({
+            "source": "Current timeline task tracker",
+            "task_counts": {
+                "total": len(project_tasks),
+                "completed": sum(
+                    normalize_task_status(task) == "completed"
+                    for task in project_tasks
+                ),
+                "in_progress": sum(
+                    normalize_task_status(task) == "in progress"
+                    for task in project_tasks
+                ),
+                "pending": sum(
+                    normalize_task_status(task) == "pending"
+                    for task in project_tasks
+                ),
+            },
+            "tasks": [
+                {
+                    "week_number": task.week_number,
+                    "title": task.task_title,
+                    "status": task.status,
+                    "completed_at": (
+                        task.completed_at.isoformat()
+                        if task.completed_at else None
+                    ),
+                }
+                for task in project_tasks
+            ],
+        })
         for log in logs:
             if log.agent_name.startswith("Documentation Generation Agent:"):
                 continue
@@ -659,23 +736,12 @@ def project_documentation(project_id):
                     "output": payload,
                 }
 
-            normalized_name = log.agent_name.casefold()
-            if any(term in normalized_name for term in (
-                "tracking", "progress", "check-in", "checkin", "mentor interaction"
-            )):
-                progress_updates.append({
-                    "agent_name": log.agent_name,
-                    "recorded_at": log.created_at.isoformat() if log.created_at else None,
-                    "update": payload,
-                })
-
         try:
             document = documentation_agent.generate(
                 document_type=doc_type,
                 project=project.to_dict(),
                 student=student,
                 agent_outputs=agent_outputs,
-                progress_notes=progress_notes,
                 progress_updates=progress_updates,
                 revision_instructions=revision_instructions,
             )
@@ -699,7 +765,7 @@ def project_documentation(project_id):
             ),
             thought_process=(
                 "Generated a structured academic document from saved project-agent outputs "
-                "and explicitly supplied student progress notes."
+                "and saved weekly progress reports."
             ),
             response_payload=json.dumps(document, ensure_ascii=False),
         ))
@@ -732,7 +798,16 @@ def download_project_document_pdf(project_id, document_type):
         if not project:
             return jsonify({"success": False, "error": "Project not found."}), 404
 
-        if document_type not in {"synopsis", "methodology", "progress_report"}:
+        if document_type not in {
+            "synopsis",
+            "methodology",
+            "progress_report",
+            "project_proposal",
+            "srs",
+            "system_design",
+            "test_plan",
+            "final_report",
+        }:
             return jsonify({"success": False, "error": "Unknown document type."}), 400
 
         data = request.get_json(silent=True) or {}
