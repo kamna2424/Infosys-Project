@@ -95,6 +95,9 @@ class TimelineAgent:
         scope_report: dict | None = None,
         technology_stack_report: dict | None = None,
         feasibility_score: int | None = None,
+        revision_instruction: str | None = None,
+        existing_timeline: dict | None = None,
+        completed_tasks: list | None = None,
     ) -> dict:
         title = (project_title or "Academic Project").strip() or "Academic Project"
         idea = (idea_text or "").strip()
@@ -199,7 +202,51 @@ Planning rules:
   with the actual academic calendar. Do not invent dates or personal details.
 - Do not include hidden reasoning. Return only data matching the requested schema.
 """
+        # Optional chatbot-driven timeline revision
+        if revision_instruction:
+            revision_context = {
+                "existing_timeline": existing_timeline or {},
+                "student_request": revision_instruction,
+                "completed_tasks": completed_tasks or []
+            }
 
+            prompt += """
+
+TIMELINE REVISION MODE:
+
+Revise the existing project timeline according to
+the student's requested changes.
+
+Rules:
+- Apply the requested changes accurately.
+- If a specific duration is requested, use it
+  within the supported range of 4 to 16 weeks.
+- Treat completed tasks as immutable historical records.
+- Preserve every completed task title exactly as provided.
+- Never rename, paraphrase, replace or remove completed tasks.
+- Preserve completed tasks even if their technologies
+  differ from the current technology stack.
+- Apply technology changes only to pending and future tasks.
+- If completed work needs to be redone, create a separate
+  pending task.
+- Preserve unrelated tasks wherever possible.
+- Explicitly requested project duration takes precedence
+  over default duration recommendations.
+- Do not reintroduce tasks explicitly removed
+  by the student.
+- Adjust dependencies and deliverables accordingly.
+- Maintain consistency with the project scope
+  and technology stack.
+- Do not modify other agent reports.
+- Return the complete revised timeline using
+  the existing TimelinePlan schema.
+
+Revision context:
+""" + json.dumps(
+                revision_context,
+                ensure_ascii=False,
+                default=str
+            )
         client = genai.Client(
             api_key=self.api_key,
             http_options=types.HttpOptions(

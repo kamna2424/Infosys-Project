@@ -13,6 +13,10 @@ from pydantic import BaseModel, Field
 
 from langchain_core.prompts import PromptTemplate
 from langchain_core.runnables import RunnableLambda
+import os
+from google import genai
+from google.genai import types
+from agents.gemini_fallback import generate_with_fallback
 
 # --- Pydantic Schema for Structured Output ---
 class FeasibilityReportSchema(BaseModel):
@@ -256,3 +260,86 @@ Provide an inspiring, actionable kickoff starting with "Let's start working on i
             "domain": domain,
             "student_profile": student_profile
         })
+        
+    def revise_feasibility(self, project, instruction):
+
+        client = genai.Client(
+            api_key=os.getenv("GEMINI_API_KEY")
+        )
+
+        model = os.getenv(
+            "GEMINI_MODEL",
+            "gemini-3.5-flash-lite"
+        )
+
+        context = {
+            "title": project.get("title"),
+            "project_idea": project.get("raw_description"),
+            "domain": project.get("domain"),
+            "student_skills": project.get("student_skills"),
+            "skill_assessment": project.get("skill_assessment"),
+            "existing_feasibility": project.get(
+                "feasibility_report"
+            ),
+            "scope": project.get("scope_report"),
+            "technology_stack": project.get(
+                "technology_stack_report"
+            ),
+            "timeline": project.get("timeline"),
+            "risk_assessment": project.get(
+                "risk_assessment"
+            )
+        }
+
+        prompt = f"""
+You are an academic project feasibility expert.
+
+CURRENT PROJECT INFORMATION:
+{json.dumps(context, indent=2, default=str)}
+
+STUDENT REVISION REQUEST:
+{instruction}
+
+Reassess the feasibility of the current project.
+
+Requirements:
+- Consider the updated scope and technology stack.
+- Consider the actual planned timeline.
+- Evaluate technical complexity and resource constraints.
+- Identify relevant existing skills and skill gaps.
+- Recommend skills relevant to the selected technologies.
+- Preserve unaffected information.
+- Do not invent student skills or available resources.
+- Treat hypothetical changes as hypothetical.
+- Provide an estimated feasibility score from 0 to 100.
+- Justify any change in the previous feasibility score.
+- Distinguish the current timeline from the recommended one.
+- Provide practical next steps.
+- Do not modify other project reports.
+- Use reasoning_trace only for a concise assessment rationale.
+
+Return a complete JSON report matching this schema:
+
+{json.dumps(
+    FeasibilityReportSchema.model_json_schema(),
+    indent=2
+)}
+"""
+
+        response = generate_with_fallback(
+            client=client,
+            primary_model=model,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json"
+            )
+        )
+
+        report = FeasibilityReportSchema.model_validate_json(
+            response.text
+        )
+
+        if not 0 <= report.feasibility_score <= 100:
+            raise ValueError("Invalid feasibility score")
+
+        return report.model_dump()

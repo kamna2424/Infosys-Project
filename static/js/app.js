@@ -1901,8 +1901,22 @@ function toggleMentorWidget() {
         return;
     }
 
-    frame.src = `/project/${project.id}/chatbot?embedded=1`;
+    const chatbotUrl =
+        `/project/${project.id}/chatbot?embedded=1`;
+
+    if (frame.getAttribute("src") !== chatbotUrl) {
+        frame.src = chatbotUrl;
+    }
+
     popup.hidden = false;
+
+    frame.contentWindow?.postMessage(
+        {
+            type: "MENTOR_REFRESH_HISTORY",
+            projectId: String(project.id)
+        },
+        window.location.origin
+    );
 }
 
 function updateMentorWidgetVisibility() {

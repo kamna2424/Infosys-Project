@@ -100,3 +100,60 @@ class ChatbotProgress:
         except Exception:
             db.rollback()
             raise
+    
+    def reopen_tasks(self, db, project_id, user_id, task_ids):
+
+        project = db.query(ProjectIdea).filter_by(
+            id=project_id,
+            user_id=user_id
+        ).first()
+
+        if not project:
+            raise ValueError("Project not found")
+
+        tasks = db.query(ProjectTask).filter_by(
+            project_id=project_id
+        ).all()
+
+        task_map = {task.id: task for task in tasks}
+
+        task_ids = list(dict.fromkeys(task_ids))
+
+        if any(
+            type(task_id) is not int
+            or task_id not in task_map
+            for task_id in task_ids
+        ):
+            raise ValueError("Invalid task ID")
+
+        reopened_tasks = []
+        unchanged_tasks = []
+
+        try:
+
+            for task_id in task_ids:
+
+                task = task_map[task_id]
+
+                if task.status != "completed":
+                    unchanged_tasks.append(task.task_title)
+                    continue
+
+                task.status = "pending"
+                task.completed_at = None
+
+                reopened_tasks.append(task.task_title)
+
+            result = {
+                "reopened_tasks": reopened_tasks,
+                "unchanged_tasks": unchanged_tasks,
+                "progress": calculate_progress(tasks)
+            }
+
+            db.commit()
+
+            return result
+
+        except Exception:
+            db.rollback()
+            raise
