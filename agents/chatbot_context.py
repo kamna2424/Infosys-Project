@@ -28,8 +28,17 @@ class ChatbotContext:
             "scope": project.scope,
             "timeline": project.timeline,
 
-            "student_skills": student.skills if student else [],
-            "skill_assessment": student.skill_report if student else {},
+           "student_skills": student.skills if student else [],
+"skill_assessment": student.skill_report if student else {},
+
+"scope_report": project.scope,
+"skill_report": student.skill_report if student else {},
+"skill_profile": student.skill_profile if student else {},
+"degree": student.degree if student else "",
+"department": student.department if student else "",
+"semester": student.semester if student else "",
+"interests": student.interests if student else [],
+"student_name": student.name if student else "Student",
 
             "agent_outputs": {}
         }
@@ -47,6 +56,8 @@ class ChatbotContext:
         for log in logs:
 
             agent_name = log.agent_name
+            if agent_name.startswith("Chatbot "):
+                continue
 
             if agent_name in context["agent_outputs"]:
                 continue
@@ -61,6 +72,12 @@ class ChatbotContext:
 
             except (TypeError, ValueError):
                 continue
+            
+        context["risk_assessment"] = (
+            context["agent_outputs"].get(
+                "Risk Assessment Agent", {}
+            )
+        )
 
         context["uploaded_documents"] = ChatbotPDF().load_documents(
             user_id=user_id,

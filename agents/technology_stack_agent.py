@@ -217,7 +217,9 @@ Return the structured technology stack report.
         domain: str,
         student_profile: Dict[str, Any],
         feasibility_report: Optional[Dict[str, Any]] = None,
-        scope_report: Optional[Dict[str, Any]] = None
+        scope_report: Optional[Dict[str, Any]] = None,
+        revision_instruction: Optional[str] = None,
+        existing_stack: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
 
         feasibility_report = feasibility_report or {}
@@ -271,7 +273,22 @@ Return the structured technology stack report.
             "feasibility_report": filtered_feasibility,
             "scope_report": filtered_scope
         }
-
+                # Optional chatbot-driven stack revision
+        if revision_instruction:
+            project_context["revision_context"] = {
+                "existing_stack": existing_stack or {},
+                "student_request": revision_instruction,
+                "revision_rules": [
+                    "Revise the existing technology stack.",
+                    "Apply the student's requested changes.",
+                    "Preserve unrelated technologies.",
+                    "Reassess compatibility and skill gaps.",
+                    "Update relevant learning resources.",
+                    "Explain any technical incompatibility.",
+                    "Use the existing skill assessment tools.",
+                    "Return the complete revised report."
+                ]
+            }
         agent_input = {
             "messages": [
                 {

@@ -1314,7 +1314,9 @@ Return valid structured output matching the required schema.
 
         technology_report: Dict[str, Any] = None,
 
-        timeline_report: Dict[str, Any] = None
+        timeline_report: Dict[str, Any] = None,
+        revision_instruction: str = "",
+        existing_risk_report: Dict[str, Any] = None
 
     ) -> Dict[str, Any]:
 
@@ -1342,6 +1344,31 @@ Return valid structured output matching the required schema.
         prompt = self.create_prompt(
             data
         )
+        if revision_instruction:
+            prompt += f"""
+
+RISK ASSESSMENT REVISION MODE
+
+Previous risk assessment:
+{json.dumps(existing_risk_report or {}, indent=2)}
+
+Student revision instruction:
+{revision_instruction}
+
+Revision requirements:
+- Understand the student's natural-language request.
+- Use the latest project scope, technology stack,
+  feasibility information and timeline.
+- Revise affected risks and mitigation strategies.
+- Preserve unrelated and still-relevant risks.
+- Remove obsolete risks only when justified.
+- Identify new risks introduced by project changes.
+- Do not invent project facts or student limitations.
+- Treat hypothetical concerns as possibilities,
+  not confirmed facts.
+- Return the complete revised risk assessment
+  using the existing output schema.
+"""
 
         draft = None
 
@@ -1404,6 +1431,11 @@ Return valid structured output matching the required schema.
         # ----------------------------------------------------
 
         if draft is None:
+            if revision_instruction:
+                raise RuntimeError(
+                    "AI risk revision is temporarily unavailable. "
+                    "The existing risk assessment remains unchanged."
+                )
 
             try:
 

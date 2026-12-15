@@ -73,6 +73,7 @@ class AgentOrchestrator:
         self,
         project: Dict[str, Any],
         student_skills: List[str] | None = None,
+        revision_instruction: str | None = None,
     ) -> Dict[str, Any]:
         """Adapt project & feasibility data to scope_definition_agent without modifying it."""
         from . import scope_definition_agent as sda
@@ -106,6 +107,36 @@ class AgentOrchestrator:
         }
 
         prompt = sda.create_scope_prompt(student_data)
+        if revision_instruction:
+            import json
+
+            revision_context = {
+                "existing_scope": project.get("scope_report") or {},
+                "student_request": revision_instruction
+            }
+
+            prompt += """
+
+SCOPE REVISION MODE:
+
+Revise the existing project scope according to
+the student's requested changes.
+
+- Apply the requested modifications.
+- Preserve unrelated project requirements.
+- Update objectives and deliverables where necessary.
+- Maintain consistency between in-scope and
+  out-of-scope features.
+- Keep the project realistic and achievable.
+- Do not modify other agent reports.
+- Return the complete revised ProjectScope.
+
+Revision context:
+""" + json.dumps(
+                revision_context,
+                ensure_ascii=False,
+                default=str
+            )
         api_key = getattr(sda, "api_key", None) or os.getenv("GEMINI_API_KEY")
         if not api_key:
             raise ValueError("Gemini API key is missing. Add GEMINI_API_KEY to your .env file.")

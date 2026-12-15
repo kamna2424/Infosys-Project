@@ -14,9 +14,14 @@ from agents.document_pdf import render_document_pdf
 from agents.mentor_chatbot_agent import MentorChatbotAgent
 from agents.chatbot_context import ChatbotContext
 from agents.chatbot_memory import ChatbotMemory
+from agents.chatbot_weekly_checkin import ChatbotWeeklyCheckin
 from agents.chatbot_pdf import ChatbotPDF
 from agents.chatbot_progress import ChatbotProgress
 from agents.chatbot_task_matcher import ChatbotTaskMatcher
+from agents.chatbot_intent_router import ChatbotIntentRouter
+from agents.chatbot_agent_controller import ChatbotAgentController
+from agents.chatbot_confirmation import ChatbotConfirmation
+
 
 app = Flask(__name__, static_folder="static", template_folder="templates")
 app.config.from_object(Config)
@@ -1141,6 +1146,53 @@ def mentor_chat(project_id):
 
         collector = ChatbotContext()
         memory = ChatbotMemory()
+        confirmation = ChatbotConfirmation()
+
+        if "confirmation_id" in data:
+
+            confirmation_id = data.get("confirmation_id")
+            approved = data.get("approved")
+
+            if (
+                type(confirmation_id) is not int
+                or type(approved) is not bool
+            ):
+                return jsonify({
+                    "success": False,
+                    "error": "Invalid confirmation request"
+                }), 400
+
+            try:
+                result = confirmation.resolve(
+                    db=db,
+                    project_id=project_id,
+                    user_id=user_id,
+                    confirmation_id=confirmation_id,
+                    approved=approved
+                )
+
+                if result.get("success"):
+                    memory.save_conversation(
+                        db=db,
+                        project_id=project_id,
+                        user_id=user_id,
+                        question=(
+                            "Confirm revision"
+                            if approved
+                            else "Cancel revision"
+                        ),
+                        response=result["response"]
+                    )
+
+                return jsonify(result)
+
+            except ValueError as error:
+                db.rollback()
+
+                return jsonify({
+                    "success": False,
+                    "error": str(error)
+                }), 400
 
         # Automatic progress tracking
         progress_handler = ChatbotProgress()
@@ -1152,21 +1204,358 @@ def mentor_chat(project_id):
         )
 
         tasks = project_progress["tasks"]
+        
+        context = collector.collect(
+            db=db,
+            project_id=project_id,
+            user_id=user_id
+        )
+
+        context["project_progress"] = project_progress
+        recent_history = memory.load_history(
+            db=db,
+            project_id=project_id,
+            user_id=user_id,
+            limit=10
+        )
+
+        resolved_instruction = question
+
+        try:
+            intent = ChatbotIntentRouter().identify_intent(
+                message=question,
+                project_context={
+                    "title": context["title"],
+                    "domain": context["domain"],
+                    "raw_description": context["raw_description"],
+                    "technology_stack": context.get(
+                        "technology_stack_report"
+                    ),
+                    "timeline": context.get("timeline"),
+                    "tasks": tasks
+                },
+                history=recent_history
+            )
+
+            action = intent.get("action")
+
+            resolved_instruction = intent.get(
+                "instruction", question
+            )
+
+            print("Gemini intent result:", intent)
+
+        except Exception:
+            app.logger.exception("Intent routing failed")
+            action = "routing_failed"
+        if action == "routing_failed":
+
+            return jsonify({
+                "success": True,
+                "response": (
+                    "I am temporarily unable to process "
+                    "your request because the AI service "
+                    "is unavailable. No project changes "
+                    "have been made. Please try again shortly."
+                ),
+                "requires_confirmation": False
+            })
+
+        controller = ChatbotAgentController()
+        if action == "reopen_tasks":
+
+            matcher = ChatbotTaskMatcher()
+
+            task_ids = matcher.identify_reopened_tasks(
+                message=resolved_instruction,
+                tasks=tasks
+            )
+
+            if not task_ids:
+                return jsonify({
+                    "success": True,
+                    "response": (
+                        "Could you clarify which completed "
+                        "task you want to mark as pending?"
+                    )
+                })
+
+            selected_tasks = [
+                task["task_title"]
+                for task in tasks
+                if task["id"] in task_ids
+            ]
+
+            result = {
+                "report_type": "reopen_tasks",
+                "report": {
+                    "task_ids": task_ids,
+                    "tasks_to_reopen": selected_tasks
+                },
+                "requires_confirmation": True
+            }
+
+            confirmation_id = confirmation.create_pending(
+                db=db,
+                project_id=project_id,
+                user_id=user_id,
+                result=result,
+                instruction=question
+            )
+
+            output = {
+                "success": True,
+                "response": (
+                    "I have identified the completed tasks "
+                    "you want to reopen. Please confirm "
+                    "before I update your progress tracker."
+                ),
+                "requires_confirmation": True,
+                "confirmation_id": confirmation_id,
+                "report_type": "reopen_tasks",
+                "preview": {
+                    "Tasks to mark as pending": selected_tasks
+                }
+            }
+
+            memory.save_conversation(
+                db=db,
+                project_id=project_id,
+                user_id=user_id,
+                question=question,
+                response=output["response"],
+                actions=output
+            )
+
+            return jsonify(output)
+        if action in controller.handlers:
+
+            try:
+                if action == "generate_documentation":
+
+                    progress_records = (
+                        db.query(ProgressUpdate)
+                        .filter(
+                            ProgressUpdate.project_id == project_id
+                        )
+                        .order_by(
+                            ProgressUpdate.created_at.desc(),
+                            ProgressUpdate.id.desc()
+                        )
+                        .limit(50)
+                        .all()
+                    )
+
+                    context["weekly_progress_reports"] = [
+                        {
+                            "week_number": update.week_number,
+                            "completed_summary": update.completed_summary or "",
+                            "pending_summary": update.pending_summary or "",
+                            "challenges": update.challenges or "",
+                            "student_comments": update.student_comments or "",
+                            "recorded_at": (
+                                update.created_at.isoformat()
+                                if update.created_at else None
+                            )
+                        }
+                        for update in reversed(progress_records)
+                    ]
+
+                result = controller.execute(
+                    action=action,
+                    instruction=resolved_instruction,
+                    project=context,
+                    tasks=tasks,
+                    document_type=intent.get("document_type"),
+                    output_format=intent.get("output_format")
+                )
+                if result.get("requires_confirmation"):
+
+                    confirmation_id = confirmation.create_pending(
+                        db=db,
+                        project_id=project_id,
+                        user_id=user_id,
+                        result=result,
+                        instruction=question
+                    )
+
+                    related_reports = result.get(
+                        "related_reports", {}
+                    )
+
+                    impact_analysis = result.get(
+                        "impact_analysis", {}
+                    )
+
+                    response = (
+                        "I have prepared the requested revision "
+                        "and reviewed its impact on your project. "
+                        "Please review all proposed changes "
+                        "before confirming."
+                    )
+
+                    if impact_analysis.get("pending_reviews"):
+                        response += (
+                            "\n\nSome affected components require "
+                            "further review and will not be "
+                            "automatically updated."
+                        )
+
+                    output = {
+                        "success": True,
+                        "response": response,
+                        "requires_confirmation": True,
+                        "confirmation_id": confirmation_id,
+                        "report_type": result["report_type"],
+                        "preview": result["report"],
+                        "related_reports": related_reports,
+                        "impact_analysis": impact_analysis
+                    }
+               
+                elif result["action"] == "generate_documentation":
+
+                    document = result["report"]
+                    doc_type = document["document_type"]
+
+                    db.add(AgentLog(
+                        project_idea_id=project_id,
+                        agent_name=(
+                            f"Documentation Generation Agent: {doc_type}"
+                        ),
+                        prompt_used=question,
+                        thought_process="Generated through mentor chatbot",
+                        response_payload=json.dumps(document)
+                    ))
+
+                    import re
+
+                    pdf_requested = (
+                        result.get("output_format") == "pdf"
+                    )
+
+                    if pdf_requested:
+
+                        response = (
+                            f"I have generated your "
+                            f"{doc_type.replace('_', ' ')}. "
+                            "You can download it as a PDF."
+                        )
+
+                        output = {
+                            "success": True,
+                            "response": response,
+                            "document": document,
+                            "document_type": doc_type,
+                            "pdf_url": (
+                                f"/api/project/{project_id}/"
+                                f"documentation/{doc_type}/pdf"
+                            )
+                        }
+
+                    else:
+
+                        response = document["content_markdown"]
+
+                        output = {
+                            "success": True,
+                            "response": response
+                        }
+
+
+                else:
+
+                    response = result.get(
+                        "message",
+                        "Please clarify your request."
+                    )
+
+                    output = {
+                        "success": True,
+                        "response": response
+                    }
+
+                memory.save_conversation(
+                    db=db,
+                    project_id=project_id,
+                    user_id=user_id,
+                    question=question,
+                    response=response,
+                    actions=output
+                )
+
+                return jsonify(output)
+
+            except Exception:
+                db.rollback()
+                app.logger.exception("Chatbot agent execution failed")
+
+                return jsonify({
+                    "success": False,
+                    "error": (
+                        "Unable to process the requested action. "
+                        "Please try again."
+                    )
+                }), 502
+
+        if action in {
+            "out_of_scope",
+            "clarification_required",
+            "revise_risk",
+            "revise_learning_path"
+        }:
+
+            messages = {
+                "out_of_scope": (
+                    "I can assist you with your academic project "
+                    "and related technical guidance."
+                ),
+                "clarification_required": (
+                    "Please clarify your request or request "
+                    "one modification at a time."
+                ),
+                "revise_risk": (
+                    "Automatic risk revision is not currently supported."
+                ),
+                "revise_learning_path": (
+                    "I can recommend learning resources, but automatic "
+                    "learning path updates are not currently supported."
+                )
+            }
+
+            response = messages[action]
+
+            memory.save_conversation(
+                db=db,
+                project_id=project_id,
+                user_id=user_id,
+                question=question,
+                response=response
+            )
+
+            return jsonify({
+                "success": True,
+                "response": response
+            })
+
 
         db.close()
 
         matched_task_ids = []
 
-        try:
-            matcher = ChatbotTaskMatcher()
+        if action == "update_progress":
 
-            matched_task_ids = matcher.identify_completed_tasks(
-                message=question,
-                tasks=tasks
-            )
+            try:
+                matcher = ChatbotTaskMatcher()
 
-        except Exception:
-            app.logger.exception("Chatbot task matching failed")
+                matched_task_ids = matcher.identify_completed_tasks(
+                    message=resolved_instruction,
+                    tasks=tasks
+                )
+
+            except Exception:
+                app.logger.exception(
+                    "Chatbot task matching failed"
+                )
 
         if matched_task_ids:
 
@@ -1279,6 +1668,60 @@ def mentor_chat(project_id):
         db.close()
 
 @app.route(
+    "/api/project/<int:project_id>/chat/weekly-checkin",
+    methods=["POST"]
+)
+def mentor_weekly_checkin(project_id):
+
+    db = SessionLocal()
+
+    try:
+        user = get_session_user(db)
+
+        if not user:
+            return jsonify({
+                "success": False,
+                "error": "Please log in"
+            }), 401
+
+        project = db.query(ProjectIdea).filter_by(
+            id=project_id,
+            user_id=user.id
+        ).first()
+
+        if not project:
+            return jsonify({
+                "success": False,
+                "error": "Project not found"
+            }), 404
+
+        message = ChatbotWeeklyCheckin().generate_if_due(
+            db=db,
+            project_id=project_id,
+            user_id=user.id
+        )
+
+        return jsonify({
+            "success": True,
+            "generated": message is not None
+        })
+
+    except Exception:
+
+        db.rollback()
+
+        app.logger.exception(
+            "Weekly check-in failed"
+        )
+
+        return jsonify({
+            "success": False,
+            "error": "Unable to generate weekly check-in"
+        }), 500
+
+    finally:
+        db.close()
+@app.route(
     "/api/project/<int:project_id>/chat/history",
     methods=["GET"]
 )
@@ -1314,6 +1757,17 @@ def mentor_chat_history(project_id):
             user_id=user.id,
             limit=100
         )
+
+        message_actions = memory.load_message_actions(
+            db=db,
+            project_id=project_id,
+            user_id=user.id
+        )
+
+        for message in history:
+            message["actions"] = message_actions.get(
+                message["id"]
+            )
 
         return jsonify({
             "success": True,
