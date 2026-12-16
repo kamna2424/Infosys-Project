@@ -16,7 +16,7 @@ let editProfileInterests = [];
 let authMode = "login"; // 'login' or 'signup'
 
 let activeWorkspaceTab = "dashboard"; // 'dashboard' | 'skills' | 'studio' | 'profile'
-let activeAgentTab = "feasibility"; // 'feasibility' | 'techstack' | 'scope' | 'timeline'
+let activeAgentTab = "feasibility"; // 'feasibility' | 'techstack' | 'scope' | 'timeline' | 'risk'
 let studentProjects = [];
 let activeProjectId = null;
 
@@ -293,11 +293,10 @@ function renderInterestCheckboxes(containerId, selectedList, onToggle) {
   (systemConfig.domains || []).forEach((domain) => {
     const isChecked = selectedList.includes(domain);
     const label = document.createElement("label");
-    label.className = `flex items-center space-x-2 p-2.5 rounded-xl border transition-all cursor-pointer ${
-      isChecked
-        ? "bg-brand-500/15 border-brand-500/40 text-brand-200"
-        : "bg-surface-input border-surface-border text-slate-400 hover:border-slate-700"
-    }`;
+    label.className = `flex items-center space-x-2 p-2.5 rounded-xl border transition-all cursor-pointer ${isChecked
+      ? "bg-brand-500/15 border-brand-500/40 text-brand-200"
+      : "bg-surface-input border-surface-border text-slate-400 hover:border-slate-700"
+      }`;
 
     const input = document.createElement("input");
     input.type = "checkbox";
@@ -360,17 +359,17 @@ async function initStudentWorkspace() {
   await loadUserIdeas();
   const pageParams = new URLSearchParams(window.location.search);
 
-if (pageParams.get("workspace") === "studio") {
-  activeWorkspaceTab = "studio";
+  if (pageParams.get("workspace") === "studio") {
+    activeWorkspaceTab = "studio";
 
-  const requestedProjectId = Number(pageParams.get("project_id"));
-  if (
-    Number.isInteger(requestedProjectId) &&
-    studentProjects.some((project) => project.id === requestedProjectId)
-  ) {
-    activeProjectId = requestedProjectId;
+    const requestedProjectId = Number(pageParams.get("project_id"));
+    if (
+      Number.isInteger(requestedProjectId) &&
+      studentProjects.some((project) => project.id === requestedProjectId)
+    ) {
+      activeProjectId = requestedProjectId;
+    }
   }
-}
   switchWorkspaceTab(activeWorkspaceTab);
 }
 
@@ -952,12 +951,18 @@ function renderBlueprintStudio() {
 
 function switchAgentTab(tab) {
   activeAgentTab = tab;
-  const tabs = ["feasibility", "techstack", "scope", "timeline"];
+
+  const tabs = ["feasibility", "techstack", "scope", "timeline", "risk"];
+
   tabs.forEach((name) => {
     const btn = document.getElementById(`agent-tab-${name}`);
     const panel = document.getElementById(`agent-panel-${name}`);
     const isActive = name === tab;
-    if (panel) panel.classList.toggle("hidden", !isActive);
+
+    if (panel) {
+      panel.classList.toggle("hidden", !isActive);
+    }
+
     if (btn) {
       btn.className = isActive
         ? "px-4 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 bg-teal-500/15 text-teal-300 border border-teal-500/40 transition-all"
@@ -965,10 +970,11 @@ function switchAgentTab(tab) {
     }
   });
 
-if (tab === "feasibility") renderFeasibilityTab();
-if (tab === "techstack") renderTechnologyStackTab();
-if (tab === "scope") renderScopeTab();
-if (tab === "timeline") renderTimelineTab();
+  if (tab === "feasibility") renderFeasibilityTab();
+  if (tab === "techstack") renderTechnologyStackTab();
+  if (tab === "scope") renderScopeTab();
+  if (tab === "timeline") renderTimelineTab();
+  if (tab === "risk") renderRiskAssessmentTab();
 }
 
 function loadStudioPreset(presetId) {
@@ -1712,7 +1718,7 @@ async function generateActiveProjectTechnologyStack() {
     technologyStackPending.delete(projectId);
 
     if (getActiveProject()?.id === projectId &&
-        activeAgentTab === "techstack") {
+      activeAgentTab === "techstack") {
 
       renderTechnologyStackTab();
 
@@ -1726,223 +1732,240 @@ async function generateActiveProjectTechnologyStack() {
 }
 
 
-function renderTechnologyStackReport(report) {
-  const container = document.getElementById("techstack-result");
+// ==========================================
+// RISK ASSESSMENT AGENT
+// ==========================================
 
+function renderRiskAssessmentTab() {
+  const btn = document.getElementById("btn-generate-risk");
+  const status = document.getElementById("risk-tab-status");
+  const container = document.getElementById("studio-risk-content");
+
+  status.classList.add("hidden");
   container.replaceChildren();
 
-  function element(tag, classes, content) {
-    const el = document.createElement(tag);
-    el.className = classes;
+  const active = getActiveProject();
 
-    if (content !== undefined && content !== null) {
-      el.textContent = String(content);
-    }
+  if (!active) {
+    btn.disabled = true;
+    btn.innerText = "Submit an Idea First";
 
-    return el;
+    container.appendChild(
+      makeEmptyAgentBox(
+        "No Active Project Selected",
+        "Create or select a project idea first."
+      )
+    );
+    return;
   }
 
-  function card(title) {
-    const box = element(
-      "div",
-      "bg-surface-card border border-surface-border rounded-2xl p-5 space-y-3"
-    );
+  btn.disabled = false;
+  btn.innerText = "Generate Risk Assessment";
 
-    box.appendChild(
-      element("h4", "text-sm font-bold text-teal-300", title)
-    );
+  container.appendChild(
+    makeEmptyAgentBox(
+      "Risk Assessment Not Generated Yet",
+      "Click Generate Risk Assessment to identify project risks and mitigation strategies."
+    )
+  );
+}
 
-    return box;
-  }
 
-  function listCard(title, items) {
-    const box = card(title);
+async function generateActiveProjectRiskAssessment() {
+  const active = getActiveProject();
+  if (!active) return;
 
-    const list = element(
-      "ul",
-      "list-disc pl-5 space-y-2 text-xs text-slate-300"
-    );
+  const btn = document.getElementById("btn-generate-risk");
+  const status = document.getElementById("risk-tab-status");
+  const container = document.getElementById("studio-risk-content");
 
-    if (Array.isArray(items) && items.length) {
-      items.forEach(item => {
-        list.appendChild(element("li", "", item));
-      });
-    } else {
-      list.appendChild(element("li", "", "None reported."));
-    }
+  btn.disabled = true;
+  btn.classList.add("opacity-50");
 
-    box.appendChild(list);
-    return box;
-  }
+  status.className = "text-xs text-slate-300";
+  status.innerText = "Risk Assessment Agent is analyzing your project...";
+  status.classList.remove("hidden");
 
-  // Project summary
-  const summary = card("Project Overview");
-
-  summary.appendChild(
-    element(
-      "p",
-      "text-sm text-slate-300 leading-relaxed",
-      report.project_summary || ""
+  container.replaceChildren(
+    makeLoadingAgentBox(
+      "Generating Risk Assessment...",
+      "Identifying project risks and evaluating their likelihood, impact, and mitigation strategies."
     )
   );
 
-  summary.appendChild(
-    element(
-      "p",
-      "text-xs font-bold text-amber-300",
-      `Estimated Complexity: ${report.estimated_complexity || "Not specified"}`
-    )
-  );
-
-  container.appendChild(summary);
-
-  // Recommended technologies
-  const stack = card("Recommended Technology Stack");
-
-  const grid = element(
-    "div",
-    "grid grid-cols-1 md:grid-cols-2 gap-3"
-  );
-
-  (report.recommended_stack || []).forEach(item => {
-
-    const tech = element(
-      "div",
-      "bg-surface-input border border-surface-border rounded-xl p-4 space-y-2"
+  try {
+    const res = await fetch(
+      `/api/project/${active.id}/risk-assessment`,
+      { method: "POST" }
     );
 
-    tech.appendChild(
-      element("p", "text-xs uppercase text-slate-400", item.component)
-    );
+    const data = await res.json();
 
-    tech.appendChild(
-      element("h5", "text-base font-bold text-white", item.technology)
-    );
+    if (!res.ok || !data.success || !data.risk_assessment) {
+      throw new Error(data.error || "Risk assessment generation failed.");
+    }
 
-    tech.appendChild(
-      element("p", "text-xs text-slate-300 leading-relaxed", item.reason)
-    );
+    active.risk_assessment = data.risk_assessment;
 
-    tech.appendChild(
-      element(
-        "p",
-        "text-xs text-amber-300",
-        `Difficulty: ${item.difficulty || "Not specified"}`
+    renderRiskAssessmentReport(data.risk_assessment);
+
+    status.className = "text-xs text-emerald-300";
+    status.innerText = "Risk assessment generated and saved.";
+    status.classList.remove("hidden");
+
+  } catch (err) {
+    console.error(err);
+
+    container.replaceChildren(
+      makeEmptyAgentBox(
+        "Risk Assessment Failed",
+        err.message || "Unable to generate risk assessment."
       )
     );
 
-    if (item.alternatives?.length) {
-      tech.appendChild(
-        element(
-          "p",
-          "text-xs text-slate-400",
-          `Alternatives: ${item.alternatives.join(", ")}`
-        )
-      );
-    }
+    status.className = "text-xs text-rose-300";
+    status.innerText = err.message || "Unable to generate risk assessment.";
+    status.classList.remove("hidden");
 
-    grid.appendChild(tech);
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("opacity-50");
+  }
+}
+
+
+function renderRiskAssessmentReport(report) {
+  const container = document.getElementById("studio-risk-content");
+  container.replaceChildren();
+
+  const summary = document.createElement("div");
+  summary.className = "bg-surface-card border border-surface-border rounded-2xl p-5 space-y-3";
+
+  const heading = document.createElement("h3");
+  heading.className = "text-lg font-bold text-white";
+  heading.innerText = "Risk Assessment Summary";
+
+  const level = document.createElement("p");
+  level.className = "text-sm font-bold text-amber-300";
+  level.innerText = `Overall Risk Level: ${report.overall_risk_level || "Not specified"}`;
+
+  const total = document.createElement("p");
+  total.className = "text-xs text-slate-300";
+  total.innerText = `Total Identified Risks: ${report.total_risks ?? 0}`;
+
+  const description = document.createElement("p");
+  description.className = "text-xs text-slate-300 leading-relaxed";
+  description.innerText = report.risk_summary || "";
+
+  summary.append(heading, level, total, description);
+  container.appendChild(summary);
+
+  // Individual identified risks
+  const risks = report.identified_risks || [];
+
+  risks.forEach((risk, index) => {
+    const card = document.createElement("div");
+    card.className = "bg-surface-card border border-surface-border rounded-2xl p-5 space-y-3";
+
+    const title = document.createElement("h4");
+    title.className = "text-sm font-bold text-white";
+    title.innerText = `${risk.risk_id || `Risk ${index + 1}`} - ${risk.risk_category || "General Risk"}`;
+
+    const priority = document.createElement("p");
+    priority.className = "text-xs font-bold text-amber-300";
+    priority.innerText = `Priority: ${risk.priority || "Not specified"}`;
+
+    const details = document.createElement("p");
+    details.className = "text-xs text-slate-300 leading-relaxed";
+    details.innerText = risk.risk_description || "";
+
+    const evaluation = document.createElement("p");
+    evaluation.className = "text-xs text-slate-400";
+    evaluation.innerText =
+      `Likelihood: ${risk.likelihood || "N/A"} · Impact: ${risk.impact || "N/A"} · Score: ${risk.risk_score ?? "N/A"}`;
+
+    const mitigation = document.createElement("p");
+    mitigation.className = "text-xs text-emerald-300 leading-relaxed";
+    mitigation.innerText = `Mitigation: ${risk.mitigation_strategy || risk.mitigation || "Not specified"}`;
+
+    const contingency = document.createElement("p");
+    contingency.className = "text-xs text-indigo-300 leading-relaxed";
+    contingency.innerText = `Contingency: ${risk.contingency_plan || risk.contingency || "Not specified"}`;
+
+    card.append(title, priority, details, evaluation, mitigation, contingency);
+    container.appendChild(card);
   });
 
-  stack.appendChild(grid);
-  container.appendChild(stack);
-
-  // Skill analysis
-  const skills = element(
-    "div",
-    "grid grid-cols-1 md:grid-cols-2 gap-4"
-  );
-
-  skills.appendChild(
-    listCard("Matched Skills", report.matched_skills)
-  );
-
-  skills.appendChild(
-    listCard("Skill Gaps", report.skill_gaps)
-  );
-
-  container.appendChild(skills);
-
-  // Learning and compatibility
-  container.appendChild(
-    listCard("Learning Resources", report.learning_resources)
-  );
-
-  container.appendChild(
-    listCard("Compatibility Notes", report.compatibility_notes)
-  );
-
-  // Overall reasoning
-  const reasoning = card("Overall Recommendation");
-
-  reasoning.appendChild(
-    element(
-      "p",
-      "text-xs text-slate-300 leading-relaxed",
-      report.overall_reasoning || ""
-    )
-  );
-
-  container.appendChild(reasoning);
+  // Recommendations
+  if (Array.isArray(report.recommendations) && report.recommendations.length) {
+    container.appendChild(
+      makeReportListSection(
+        "Risk Management Recommendations",
+        report.recommendations,
+        "text-teal-300",
+        true
+      )
+    );
+  }
 }
 function toggleMentorWidget() {
-    const popup = document.getElementById("mentor-popup");
-    const frame = document.getElementById("mentor-frame");
+  const popup = document.getElementById("mentor-popup");
+  const frame = document.getElementById("mentor-frame");
 
-    if (!popup.hidden) {
-        popup.hidden = true;
-        return;
-    }
+  if (!popup.hidden) {
+    popup.hidden = true;
+    return;
+  }
 
-    const project = getActiveProject();
+  const project = getActiveProject();
 
-    if (!project) {
-        alert("Please select a submitted project in the Idea & Blueprint Studio first.");
-        return;
-    }
+  if (!project) {
+    alert("Please select a submitted project in the Idea & Blueprint Studio first.");
+    return;
+  }
 
-    const chatbotUrl =
-        `/project/${project.id}/chatbot?embedded=1`;
+  const chatbotUrl =
+    `/project/${project.id}/chatbot?embedded=1`;
 
-    if (frame.getAttribute("src") !== chatbotUrl) {
-        frame.src = chatbotUrl;
-    }
+  if (frame.getAttribute("src") !== chatbotUrl) {
+    frame.src = chatbotUrl;
+  }
 
-    popup.hidden = false;
+  popup.hidden = false;
 
-    frame.contentWindow?.postMessage(
-        {
-            type: "MENTOR_REFRESH_HISTORY",
-            projectId: String(project.id)
-        },
-        window.location.origin
-    );
+  frame.contentWindow?.postMessage(
+    {
+      type: "MENTOR_REFRESH_HISTORY",
+      projectId: String(project.id)
+    },
+    window.location.origin
+  );
 }
 
 function updateMentorWidgetVisibility() {
-    const workspace = document.getElementById("view-student-studio");
-    const widget = document.getElementById("floating-mentor");
+  const workspace = document.getElementById("view-student-studio");
+  const widget = document.getElementById("floating-mentor");
 
-    const visible = !workspace.classList.contains("hidden");
+  const visible = !workspace.classList.contains("hidden");
 
-    widget.classList.toggle("hidden", !visible);
+  widget.classList.toggle("hidden", !visible);
 
-    if (!visible) {
-        document.getElementById("mentor-popup").hidden = true;
-        document.getElementById("mentor-frame").removeAttribute("src");
-    }
+  if (!visible) {
+    document.getElementById("mentor-popup").hidden = true;
+    document.getElementById("mentor-frame").removeAttribute("src");
+  }
 }
 
 const mentorWorkspaceObserver = new MutationObserver(
-    updateMentorWidgetVisibility
+  updateMentorWidgetVisibility
 );
 
 mentorWorkspaceObserver.observe(
-    document.getElementById("view-student-studio"),
-    {
-        attributes: true,
-        attributeFilter: ["class"]
-    }
+  document.getElementById("view-student-studio"),
+  {
+    attributes: true,
+    attributeFilter: ["class"]
+  }
 );
 
 updateMentorWidgetVisibility();

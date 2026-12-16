@@ -652,7 +652,7 @@
 
         <!-- 4-Agent Tab Bar: 1- Feasibility, 2- Tech Stack (Empty), 3- Scope, 4- Timeline -->
         <div class="bg-surface-card border border-surface-border rounded-2xl p-2">
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" role="tablist" aria-label="Blueprint Agents">
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2" role="tablist" aria-label="Blueprint Agents">
             <button type="button" role="tab" id="agent-tab-feasibility" onclick="switchAgentTab('feasibility')"
               class="px-4 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all">
               <i class="fa-solid fa-gauge-high"></i>
@@ -673,8 +673,16 @@
               <i class="fa-solid fa-calendar-week"></i>
               <span>Timeline</span>
             </button>
+            <button type="button" role="tab" id="agent-tab-risk" onclick="switchAgentTab('risk')"
+              class="px-4 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all">
+
+              <i class="fa-solid fa-shield-halved"></i>
+              <span>Risk Assessment</span>
+            </button>
+
           </div>
         </div>
+
 
         <!-- TAB 1: FEASIBILITY AGENT -->
         <div id="agent-panel-feasibility" class="space-y-5">
@@ -861,6 +869,32 @@
           <div id="studio-timeline-content"></div>
         </div>
       </section>
+      <!-- TAB 5: RISK ASSESSMENT AGENT -->
+      <div id="agent-panel-risk" class="hidden space-y-5">
+
+        <div class="bg-surface-card border border-surface-border rounded-2xl p-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h3 class="text-base font-bold text-white">
+                Project Risk Assessment Agent
+              </h3>
+              <p class="text-xs text-slate-400 mt-1">
+                Identifies project risks, evaluates their severity, and provides mitigation strategies.
+              </p>
+            </div>
+
+            <button type="button" id="btn-generate-risk" onclick="generateActiveProjectRiskAssessment()"
+              class="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-xs font-bold text-white transition-colors">
+              Generate Risk Assessment
+            </button>
+          </div>
+        </div>
+
+        <p id="risk-tab-status" class="hidden text-xs text-slate-300" role="status" aria-live="polite"></p>
+
+        <div id="studio-risk-content"></div>
+
+      </div>
 
       <!-- ===================================== -->
       <!-- OPTION 4: ACADEMIC PROFILE            -->
@@ -1085,7 +1119,7 @@
     </div>
   </footer>
 
- 
+
 
   <!-- Floating AI Mentor Widget -->
   <div id="floating-mentor" class="hidden">

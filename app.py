@@ -23,6 +23,7 @@ from agents.chatbot_agent_controller import ChatbotAgentController
 from agents.chatbot_confirmation import ChatbotConfirmation
 
 
+
 app = Flask(__name__, static_folder="static", template_folder="templates")
 app.config.from_object(Config)
 CORS(app)
@@ -1026,6 +1027,147 @@ def project_technology_stack(project_id):
 
     finally:
         db.close()
+# ============================================================
+# RISK ASSESSMENT AGENT
+# ============================================================
+
+@app.route(
+    "/api/project/<int:project_id>/risk-assessment",
+    methods=["GET", "POST"]
+)
+def project_risk_assessment(project_id):
+
+    db = SessionLocal()
+
+    try:
+        # 1. Verify logged-in student
+        user = get_session_user(db)
+
+        if not user:
+            return jsonify({
+                "success": False,
+                "error": "Please sign in to access this project."
+            }), 401
+
+        # 2. Verify project ownership
+        project = db.query(ProjectIdea).filter_by(
+            id=project_id,
+            user_id=user.id
+        ).first()
+
+        if not project:
+            return jsonify({
+                "success": False,
+                "error": "Project not found."
+            }), 404
+
+        # 3. Retrieve previously generated report
+        if request.method == "GET":
+
+            log = (
+                db.query(AgentLog)
+                .filter_by(
+                    project_idea_id=project.id,
+                    agent_name="Risk Assessment Agent"
+                )
+                .order_by(
+                    AgentLog.created_at.desc(),
+                    AgentLog.id.desc()
+                )
+                .first()
+            )
+
+            if not log:
+                return jsonify({
+                    "success": False,
+                    "error": "No risk assessment report found."
+                }), 404
+
+            risk_report = json.loads(
+                log.response_payload or "{}"
+            )
+
+            return jsonify({
+                "success": True,
+                "risk_assessment": risk_report
+            })
+
+        # 4. Prepare project information
+        project_data = {
+            "title": project.title,
+            "raw_description": project.raw_description,
+            "domain": project.domain,
+            "student_profile": user.to_dict(),
+            "feasibility_report": project.feasibility_report or {},
+            "scope_report": project.scope or {},
+            "technology_stack_report": project.technology_stack_report or {},
+            "timeline_report": project.timeline or {}
+        }
+
+        # 5. Generate Risk Assessment
+        try:
+            risk_result = orchestrator.create_risk_assessment(
+                project_data
+            )
+
+        except ValueError as error:
+            return jsonify({
+                "success": False,
+                "error": str(error)
+            }), 400
+
+        except Exception:
+            app.logger.exception("Risk Assessment Agent failed")
+
+            return jsonify({
+                "success": False,
+                "error": "Unable to generate risk assessment."
+            }), 502
+
+        # 6. Validate agent response
+        if (
+            not isinstance(risk_result, dict)
+            or risk_result.get("status") != "success"
+        ):
+            return jsonify({
+                "success": False,
+                "error": "Risk Assessment Agent returned an invalid response."
+            }), 502
+
+        # 7. Save report in existing AgentLog table
+        db.add(AgentLog(
+            project_idea_id=project.id,
+            agent_name="Risk Assessment Agent",
+            prompt_used=f"Project: {project.title}",
+            thought_process="Generated structured project risk assessment.",
+            response_payload=json.dumps(
+                risk_result,
+                ensure_ascii=False,
+                default=str
+            )
+        ))
+
+        db.commit()
+
+        # 8. Return report to frontend
+        return jsonify({
+            "success": True,
+            "message": "Risk assessment generated successfully.",
+            "risk_assessment": risk_result
+        })
+
+    except Exception:
+        db.rollback()
+        app.logger.exception("Risk Assessment API failed")
+
+        return jsonify({
+            "success": False,
+            "error": "Unable to process risk assessment."
+        }), 500
+
+    finally:
+        db.close()
+        
 @app.route("/api/project/my-ideas", methods=["GET"])
 def get_user_ideas():
     db = SessionLocal()

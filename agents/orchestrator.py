@@ -10,11 +10,11 @@ from typing import Dict, Any, List
 
 from google import genai
 from google.genai import types
-
 from .feasibility_agent import FeasibilityAgent
 from .technology_stack_agent import TechnologyStackAgent
 from .timeline_agent import TimelineAgent
 from .skill_analysis_agent import SkillAnalysisAgent
+from .Risk_assessment_agent import RiskAssessmentAgent
 
 FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"]
 
@@ -26,6 +26,8 @@ class AgentOrchestrator:
         self.timeline_agent = TimelineAgent()
         self.skill_analysis_agent = SkillAnalysisAgent()
         self.technology_stack_agent = None
+        self.risk_assessment_agent = RiskAssessmentAgent()
+
     def _build_fast_client(self, api_key: str) -> genai.Client:
         return genai.Client(
             api_key=api_key,
@@ -67,6 +69,23 @@ class AgentOrchestrator:
             skill_report=project.get("skill_report"),
             scope_report=project.get("scope_report"),
             technology_stack_report=project.get("technology_stack_report"),
+        )
+    
+
+    def create_risk_assessment(self, project):
+        """
+        Generate a project risk assessment report.
+        """
+
+        return self.risk_assessment_agent.generate_risk_assessment(
+            project_name=project.get("title", "Academic Project"),
+            project_idea=project.get("raw_description", ""),
+            domain=project.get("domain", "General Computing"),
+            student_profile=project.get("student_profile", {}),
+            feasibility_report=project.get("feasibility_report", {}),
+            scope_report=project.get("scope_report", {}),
+            technology_report=project.get("technology_stack_report", {}),
+            timeline_report=project.get("timeline_report", {})
         )
 
     def create_scope(
