@@ -99,6 +99,7 @@ async function checkCurrentUser() {
 }
 
 function renderApplicationView() {
+  if (typeof refreshMentorInbox === "function") refreshMentorInbox();
   const landingView = document.getElementById("view-landing");
   const onboardingView = document.getElementById("view-onboarding");
   const studentStudioView = document.getElementById("view-student-studio");
@@ -406,6 +407,7 @@ function openProfileSection() {
 }
 
 // --- OPTION 1: Dashboard ---
+let dashboardProjectPage = 0;
 function renderDashboard() {
   if (!currentUser) return;
   document.getElementById("dash-student-name").innerText = currentUser.name;
@@ -499,9 +501,11 @@ function renderDashboard() {
     return;
   }
 
-  studentProjects.forEach((proj) => {
+  const pageCount = Math.ceil(studentProjects.length / 3);
+  dashboardProjectPage = Math.min(dashboardProjectPage, Math.max(0, pageCount - 1));
+  studentProjects.slice(dashboardProjectPage * 3, (dashboardProjectPage + 1) * 3).forEach((proj) => {
     const card = document.createElement("div");
-    card.className = "p-4 rounded-xl bg-surface-input border border-surface-border flex flex-col sm:flex-row sm:items-center justify-between gap-3";
+    card.className = "dashboard-project-card bg-surface-input border border-surface-border";
 
     const left = document.createElement("div");
     left.className = "space-y-1 min-w-0";
@@ -532,6 +536,23 @@ function renderDashboard() {
     card.append(left, openBtn);
     projContainer.appendChild(card);
   });
+  if (pageCount > 1) {
+    const nav = document.createElement("div");
+    nav.className = "dashboard-project-pages";
+    const previous = document.createElement("button");
+    const next = document.createElement("button");
+    previous.type = next.type = "button";
+    previous.textContent = "←"; next.textContent = "→";
+    previous.setAttribute("aria-label", "Previous projects");
+    next.setAttribute("aria-label", "Next projects");
+    previous.disabled = dashboardProjectPage === 0;
+    next.disabled = dashboardProjectPage === pageCount - 1;
+    previous.onclick = () => { dashboardProjectPage--; renderDashboard(); };
+    next.onclick = () => { dashboardProjectPage++; renderDashboard(); };
+    const label = document.createElement("span");
+    label.textContent = (dashboardProjectPage + 1) + " / " + pageCount;
+    nav.append(previous, label, next); projContainer.append(nav);
+  }
 }
 
 function makeStatusBadge(text, color) {
@@ -1548,78 +1569,6 @@ async function handleEditProfileSubmit(e) {
   }
 }
 
-// --- Faculty Supervision Logic ---
-async function loadFacultyData() {
-  try {
-    const res = await fetch("/api/faculty/overview");
-    const data = await res.json();
-    if (!data.success) return;
-
-    document.getElementById("fac-stat-total").innerText = data.metrics.total_projects;
-    document.getElementById("fac-stat-students").innerText = data.metrics.total_students;
-    document.getElementById("fac-stat-avg-feasibility").innerText = `${data.metrics.average_feasibility}%`;
-    document.getElementById("fac-stat-ready").innerText = data.metrics.ready_for_phase2;
-
-    const tbody = document.getElementById("fac-proposals-tbody");
-    tbody.replaceChildren();
-
-    if (data.recent_projects.length === 0) {
-      const tr = document.createElement("tr");
-      const td = document.createElement("td");
-      td.colSpan = 5;
-      td.className = "px-5 py-6 text-center text-slate-500";
-      td.innerText = "No student proposals submitted yet.";
-      tr.appendChild(td);
-      tbody.appendChild(tr);
-      return;
-    }
-
-    data.recent_projects.forEach((p) => {
-      const tr = document.createElement("tr");
-      tr.className = "hover:bg-slate-800/40 transition-all";
-
-      const tdStudent = document.createElement("td");
-      tdStudent.className = "px-5 py-3 font-medium";
-      const sName = document.createElement("div");
-      sName.className = "text-white font-semibold";
-      sName.innerText = p.student_name;
-      const sMeta = document.createElement("div");
-      sMeta.className = "text-[10px] text-slate-400 font-mono";
-      sMeta.innerText = `${p.student_roll || "ID"} • ${p.student_dept || "Dept"}`;
-      tdStudent.append(sName, sMeta);
-
-      const tdTitle = document.createElement("td");
-      tdTitle.className = "px-5 py-3";
-      const pTitle = document.createElement("div");
-      pTitle.className = "text-white font-medium truncate max-w-xs";
-      pTitle.innerText = p.title;
-      const pDomain = document.createElement("div");
-      pDomain.className = "text-[10px] text-teal-400";
-      pDomain.innerText = p.domain;
-      tdTitle.append(pTitle, pDomain);
-
-      const tdScore = document.createElement("td");
-      tdScore.className = `px-5 py-3 font-mono font-bold ${p.feasibility_score >= 80 ? "text-teal-400" : "text-amber-400"}`;
-      tdScore.innerText = `${p.feasibility_score}%`;
-
-      const tdStatus = document.createElement("td");
-      tdStatus.className = "px-5 py-3";
-      const badge = document.createElement("span");
-      badge.className = "px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20";
-      badge.innerText = "Feasibility Reviewed";
-      tdStatus.appendChild(badge);
-
-      const tdDate = document.createElement("td");
-      tdDate.className = "px-5 py-3 text-slate-400 text-[11px]";
-      tdDate.innerText = p.created_at;
-
-      tr.append(tdStudent, tdTitle, tdScore, tdStatus, tdDate);
-      tbody.appendChild(tr);
-    });
-  } catch (err) {
-    console.error(err);
-  }
-}
 // ==========================================
 // TECHNOLOGY STACK AGENT
 // ==========================================

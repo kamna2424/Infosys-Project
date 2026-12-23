@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from models import ProjectIdea, ProjectTask
+from agents.chatbot_activity import record_chatbot_activity
 
 from progress.routes import (
     sync_timeline_tasks,
@@ -93,6 +94,11 @@ class ChatbotProgress:
                 "progress": calculate_progress(tasks)
             }
 
+            if completed_tasks:
+                record_chatbot_activity(
+                    db, project_id, user_id, "progress",
+                    "Chatbot marked complete: " + ", ".join(completed_tasks)
+                )
             db.commit()
 
             return result
@@ -150,6 +156,11 @@ class ChatbotProgress:
                 "progress": calculate_progress(tasks)
             }
 
+            if reopened_tasks:
+                record_chatbot_activity(
+                    db, project_id, user_id, "progress",
+                    "Chatbot marked pending: " + ", ".join(reopened_tasks)
+                )
             db.commit()
 
             return result

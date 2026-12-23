@@ -49,27 +49,19 @@
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <link rel="stylesheet" href="/static/css/style.css">
+  <link rel="stylesheet" href="/static/css/faculty.css">
+  <link rel="stylesheet" href="/static/css/mentora-theme.css">
+  {% include 'partials/appearance_head.html' %}
 </head>
 
 <body
-  class="bg-surface-dark text-slate-100 min-h-screen flex flex-col antialiased selection:bg-brand-500 selection:text-white">
+  class="mentora-theme bg-surface-dark text-slate-100 min-h-screen flex flex-col antialiased selection:bg-brand-500 selection:text-white">
 
   <!-- Top Navigation Bar -->
   <header class="sticky top-0 z-40 bg-surface-dark/95 backdrop-blur-md border-b border-surface-border px-6 py-4">
     <div class="max-w-7xl mx-auto flex items-center justify-between gap-4">
 
-      <a href="/" class="flex items-center space-x-3 group">
-        <div
-          class="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-600 via-indigo-600 to-teal-400 flex items-center justify-center shadow-lg shadow-brand-500/25 ring-1 ring-white/10 group-hover:scale-105 transition-transform">
-          <i class="fa-solid fa-graduation-cap text-lg text-white"></i>
-        </div>
-        <div>
-          <span class="font-display font-extrabold text-xl tracking-tight text-white">
-            Mentora<span class="text-teal-400">.</span>
-          </span>
-          <span class="text-[11px] text-slate-400 block -mt-1 font-medium">Academic Project Studio</span>
-        </div>
-      </a>
+      {% include 'partials/mentora_brand.html' %}
 
       <nav id="nav-landing-links" class="hidden md:flex items-center space-x-8 text-sm text-slate-300 font-medium">
         <a href="#how-it-works" class="hover:text-teal-300 transition-colors">How It Works</a>
@@ -78,6 +70,7 @@
       </nav>
 
       <div id="nav-auth-container" class="flex items-center space-x-3">
+        {% include 'partials/appearance_settings.html' %}
         <div id="nav-logged-out" class="flex items-center space-x-3">
           <button onclick="openAuthModal('login')"
             class="text-xs sm:text-sm font-semibold text-slate-300 hover:text-white px-3 py-2 rounded-xl transition-colors">
@@ -90,6 +83,7 @@
         </div>
 
         <div id="nav-logged-in" class="hidden flex items-center space-x-3">
+          {% include 'partials/notification_center.html' %}
           <div
             class="flex items-center space-x-2.5 bg-surface-card px-3 py-1.5 rounded-xl border border-surface-border">
             <div id="nav-user-avatar"
@@ -352,6 +346,7 @@
     <!-- VIEW 3: LOGGED-IN STUDENT WORKSPACE (4 OPTIONS)       -->
     <!-- ===================================================== -->
     <div id="view-student-studio" class="hidden space-y-6">
+      
 
       <!-- 4-Option Top Workspace Bar -->
       <nav aria-label="Workspace Sections"
@@ -409,23 +404,27 @@
         </div>
 
         <!-- Performance Summary KPIs -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="student-dashboard-stats grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div class="bg-surface-card p-5 rounded-2xl border border-surface-border">
+            <i class="fa-solid fa-folder-open dashboard-symbol" aria-hidden="true"></i>
             <span class="text-xs text-slate-400">Submitted Projects</span>
             <h3 id="dash-stat-projects" class="text-2xl font-display font-bold text-white mt-1">0</h3>
             <p class="text-[11px] text-slate-500 mt-1">Active ideas in studio</p>
           </div>
           <div class="bg-surface-card p-5 rounded-2xl border border-surface-border">
+            <i class="fa-solid fa-chart-line dashboard-symbol" aria-hidden="true"></i>
             <span class="text-xs text-slate-400">Avg Feasibility Score</span>
             <h3 id="dash-stat-avg-feasibility" class="text-2xl font-display font-bold text-teal-400 mt-1">--</h3>
             <p class="text-[11px] text-slate-500 mt-1">Across evaluated ideas</p>
           </div>
           <div class="bg-surface-card p-5 rounded-2xl border border-surface-border">
+            <i class="fa-solid fa-layer-group dashboard-symbol" aria-hidden="true"></i>
             <span class="text-xs text-slate-400">Skills Catalogued</span>
             <h3 id="dash-stat-skills-count" class="text-2xl font-display font-bold text-brand-300 mt-1">0</h3>
             <p class="text-[11px] text-slate-500 mt-1">Languages, tools & frameworks</p>
           </div>
           <div class="bg-surface-card p-5 rounded-2xl border border-surface-border">
+            <i class="fa-solid fa-graduation-cap dashboard-symbol" aria-hidden="true"></i>
             <span class="text-xs text-slate-400">Skill Readiness</span>
             <h3 id="dash-stat-readiness" class="text-2xl font-display font-bold text-emerald-400 mt-1">Pending</h3>
             <p id="dash-stat-readiness-label" class="text-[11px] text-slate-500 mt-1">Generate report in Skill Hub</p>
@@ -974,63 +973,7 @@
     <!-- ========================================== -->
     <!-- VIEW 4: FACULTY SUPERVISION SPACE          -->
     <!-- ========================================== -->
-    <div id="view-faculty-workspace" class="hidden space-y-8">
-      <div
-        class="bg-gradient-to-r from-surface-card via-indigo-950 to-surface-card rounded-3xl border border-surface-border p-8 shadow-xl">
-        <div class="space-y-2">
-          <div class="inline-flex items-center space-x-2 text-xs text-teal-400 font-medium">
-            <i class="fa-solid fa-chalkboard-user"></i>
-            <span>Faculty Supervision Workspace</span>
-          </div>
-          <h2 class="text-2xl sm:text-3xl font-display font-extrabold text-white">
-            Supervised Student Capstone Proposals
-          </h2>
-          <p class="text-xs sm:text-sm text-slate-300">
-            Monitor incoming project submissions, review student capability profiles, and track feasibility evaluations.
-          </p>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <div class="bg-surface-card p-5 rounded-2xl border border-surface-border shadow-md">
-          <span class="text-xs text-slate-400">Total Proposals</span>
-          <h3 id="fac-stat-total" class="text-2xl font-display font-bold text-white mt-1">0</h3>
-        </div>
-        <div class="bg-surface-card p-5 rounded-2xl border border-surface-border shadow-md">
-          <span class="text-xs text-slate-400">Registered Students</span>
-          <h3 id="fac-stat-students" class="text-2xl font-display font-bold text-brand-400 mt-1">0</h3>
-        </div>
-        <div class="bg-surface-card p-5 rounded-2xl border border-surface-border shadow-md">
-          <span class="text-xs text-slate-400">Average Feasibility</span>
-          <h3 id="fac-stat-avg-feasibility" class="text-2xl font-display font-bold text-teal-400 mt-1">0%</h3>
-        </div>
-        <div class="bg-surface-card p-5 rounded-2xl border border-surface-border shadow-md">
-          <span class="text-xs text-slate-400">Ready for Planning</span>
-          <h3 id="fac-stat-ready" class="text-2xl font-display font-bold text-emerald-400 mt-1">0</h3>
-        </div>
-      </div>
-
-      <div class="bg-surface-card rounded-2xl border border-surface-border shadow-xl overflow-hidden">
-        <div class="p-5 border-b border-surface-border">
-          <h3 class="text-sm font-bold text-white">Incoming Student Project Proposals</h3>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-xs">
-            <thead class="bg-surface-input text-slate-400 border-b border-surface-border">
-              <tr>
-                <th class="px-5 py-3">Student & Department</th>
-                <th class="px-5 py-3">Project Title & Domain</th>
-                <th class="px-5 py-3">Feasibility Score</th>
-                <th class="px-5 py-3">Status</th>
-                <th class="px-5 py-3">Submitted At</th>
-              </tr>
-            </thead>
-            <tbody id="fac-proposals-tbody" class="divide-y divide-surface-border text-slate-300"></tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-
+    {% include 'faculty_workspace.html' %}
   </main>
 
   <!-- AUTH MODAL -->
@@ -1152,6 +1095,8 @@
     </div>
 
   </div>
+  <script src="/static/js/faculty.js"></script>
+  <script src="/static/js/mentoring.js"></script>
   <script src="/static/js/app.js"></script>
 
 </body>

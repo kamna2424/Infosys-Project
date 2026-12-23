@@ -11,6 +11,7 @@ from agents.orchestrator import AgentOrchestrator
 from progress.routes import progress_bp
 from agents.documentation_agent import DocumentationAgent
 from agents.document_pdf import render_document_pdf
+from agents.document_word import render_document_word
 from agents.mentor_chatbot_agent import MentorChatbotAgent
 from agents.chatbot_context import ChatbotContext
 from agents.chatbot_memory import ChatbotMemory
@@ -21,6 +22,10 @@ from agents.chatbot_task_matcher import ChatbotTaskMatcher
 from agents.chatbot_intent_router import ChatbotIntentRouter
 from agents.chatbot_agent_controller import ChatbotAgentController
 from agents.chatbot_confirmation import ChatbotConfirmation
+from faculty.routes import faculty_bp
+from faculty.mentoring import mentoring_bp
+from faculty.workspace import workspace_bp
+from faculty.notifications import notifications_bp
 
 
 
@@ -30,6 +35,10 @@ CORS(app)
 
 # Register Project Progress Tracking APIs
 app.register_blueprint(progress_bp)
+app.register_blueprint(faculty_bp)
+app.register_blueprint(mentoring_bp)
+app.register_blueprint(workspace_bp)
+app.register_blueprint(notifications_bp)
 
 orchestrator = AgentOrchestrator(mode=Config.AGENT_MODE)
 documentation_agent = DocumentationAgent()
@@ -750,6 +759,7 @@ def project_documentation(project_id):
                 agent_outputs=agent_outputs,
                 progress_updates=progress_updates,
                 revision_instructions=revision_instructions,
+                diagram_request=data.get("diagram_request", "auto"),
             )
         except ValueError as error:
             message = str(error)
@@ -827,6 +837,7 @@ def download_project_document_pdf(project_id, document_type):
             document_type=document_type,
             project_title=project.title,
             markdown=content,
+            diagrams=data.get("diagrams", []),
         )
         safe_project = "".join(ch.lower() if ch.isalnum() else "-" for ch in project.title)
         safe_project = "-".join(part for part in safe_project.split("-") if part)[:60] or "project"
@@ -840,6 +851,66 @@ def download_project_document_pdf(project_id, document_type):
     except Exception:
         app.logger.exception("Failed to render project document PDF")
         return jsonify({"success": False, "error": "Unable to create the PDF. Please try again."}), 500
+    finally:
+        db.close()
+
+
+@app.route(
+    "/api/project/<int:project_id>/documentation/<document_type>/word",
+    methods=["POST"],
+)
+def download_project_document_word(project_id, document_type):
+    """Render the user's current document draft as a downloadable Word document."""
+    db = SessionLocal()
+    try:
+        user = get_session_user(db)
+        if not user:
+            return jsonify({"success": False, "error": "Please sign in to access this project."}), 401
+
+        project = db.query(ProjectIdea).filter_by(
+            id=project_id,
+            user_id=user.id,
+        ).first()
+        if not project:
+            return jsonify({"success": False, "error": "Project not found."}), 404
+
+        if document_type not in {
+            "synopsis",
+            "methodology",
+            "progress_report",
+            "project_proposal",
+            "srs",
+            "system_design",
+            "test_plan",
+            "final_report",
+        }:
+            return jsonify({"success": False, "error": "Unknown document type."}), 400
+
+        data = request.get_json(silent=True) or {}
+        content = str(data.get("content_markdown") or "").strip()
+        title = str(data.get("title") or "Project Document").strip()[:180]
+        if len(content) < 100 or len(content) > 60000:
+            return jsonify({"success": False, "error": "The document draft is empty or too long to export."}), 400
+
+        word_bytes = render_document_word(
+            title=title or "Project Document",
+            document_type=document_type,
+            project_title=project.title,
+            markdown=content,
+            diagrams=data.get("diagrams", []),
+        )
+        safe_project = "".join(ch.lower() if ch.isalnum() else "-" for ch in project.title)
+        safe_project = "-".join(part for part in safe_project.split("-") if part)[:60] or "project"
+        filename = f"{safe_project}-{document_type.replace('_', '-')}.docx"
+        return send_file(
+            BytesIO(word_bytes),
+            mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            as_attachment=True,
+            download_name=filename,
+        )
+    except Exception:
+        app.logger.exception("Failed to render project document Word file")
+        return jsonify({"success": False, "error": "Unable to create the Word document. Please try again."}), 500
     finally:
         db.close()
 
@@ -1191,45 +1262,6 @@ def get_user_ideas():
         return jsonify({
             "success": True,
             "ideas": [project.to_dict() for project in projects]
-        })
-    finally:
-        db.close()
-
-
-@app.route("/api/faculty/overview", methods=["GET"])
-def faculty_overview():
-    db = SessionLocal()
-    try:
-        user = get_session_user(db)
-        if not user or user.role != "faculty":
-            return jsonify({
-                "success": False,
-                "error": "Faculty access required."
-            }), 403
-
-        projects = db.query(ProjectIdea).order_by(
-            ProjectIdea.created_at.desc()
-        ).all()
-        students = db.query(User).filter_by(role="student").all()
-
-        total_ideas = len(projects)
-        average_score = (
-            round(sum(project.feasibility_score for project in projects) / total_ideas, 1)
-            if total_ideas > 0 else 0
-        )
-
-        return jsonify({
-            "success": True,
-            "metrics": {
-                "total_projects": total_ideas,
-                "total_students": len(students),
-                "average_feasibility": average_score,
-                "ready_for_phase2": sum(
-                    1 for project in projects if project.feasibility_score >= 70
-                )
-            },
-            "recent_projects": [project.to_dict() for project in projects[:15]],
-            "student_roster": [student.to_dict() for student in students]
         })
     finally:
         db.close()
