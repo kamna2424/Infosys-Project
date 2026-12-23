@@ -21,10 +21,25 @@ DocumentType = Literal[
     "final_report",
 ]
 
+class DiagramEdge(BaseModel):
+    source: str
+    target: str
+    label: str = ""
+
+
+class DocumentDiagram(BaseModel):
+    title: str
+    kind: Literal["architecture", "data_flow", "process"]
+    nodes: list[str] = Field(default_factory=list)
+    edges: list[DiagramEdge] = Field(default_factory=list)
+    note: str = ""
+
+
 class GeneratedDocument(BaseModel):
     title: str = Field(min_length=3, max_length=180)
     content_markdown: str = Field(min_length=100)
     missing_information: list[str] = Field(default_factory=list)
+    diagrams: list[DocumentDiagram] = Field(default_factory=list)
 
 
 class DocumentationAgent:
@@ -62,6 +77,7 @@ class DocumentationAgent:
         agent_outputs: dict | None = None,
         progress_updates: list[dict] | None = None,
         revision_instructions: str = "",
+        diagram_request: str = "auto",
     ) -> dict:
         if not self.api_key:
             raise ValueError("Gemini API key is missing. Add GEMINI_API_KEY to your .env file.")
@@ -125,6 +141,12 @@ class DocumentationAgent:
                 "implementation results, citations, or completed work."
             ),
         }
+        if diagram_request not in {"auto", "architecture", "data_flow", "process", "both"}:
+            diagram_request = "auto"
+        wants_diagrams = diagram_request != "auto" or document_type == "system_design" or any(
+            term in revision_instructions.casefold()
+            for term in ("diagram", "dfd", "architecture", "figure")
+        )
         prompt = f"""You are Mentora's academic documentation generation agent.
 Produce a clear, editable first draft for a postgraduate academic project. The requested
 document is: {document_type}.
@@ -145,6 +167,19 @@ Additional revision instructions:
 {revision_instructions or "None."}
 
 Document requirements: {descriptions[document_type]}
+
+Diagram request: {wants_diagrams}. Requested type: {diagram_request}.
+For "both", provide an architecture diagram and a data-flow diagram.
+For a specific requested type, prioritize that type.
+When requested, include up to three relevant diagrams in the diagrams field.
+Use architecture for component relationships, data_flow for data movement, and
+process for steps. Provide a clear title, up to eight distinct node names and
+directed edges whose source and target exactly match node names. Label edges
+with the data or relationship where useful. Explain assumptions in the note.
+For a DFD, prefix node names with "Entity:", "Process:" or "Store:" to identify
+external entities, processes and data stores. Include meaningful data-flow labels.
+Treat inferred designs as proposals. If diagrams
+are not requested, return an empty diagrams list. Do not put diagram code in the text.
 
 Rules:
 - Use only facts present in the supplied context, saved agent outputs, and saved progress records.
@@ -179,6 +214,8 @@ Rules:
                 if not text:
                     raise ValueError("Gemini returned an empty document.")
                 result = GeneratedDocument.model_validate_json(text).model_dump()
+                if not wants_diagrams:
+                    result["diagrams"] = []
                 result.update({
                     "document_type": document_type,
                     "generated_by": "Documentation Generation Agent",

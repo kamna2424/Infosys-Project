@@ -13,6 +13,34 @@ document.addEventListener("DOMContentLoaded", loadProjectTimeline);
 let currentProjectId = null;
 let currentTimeline = null;
 let taskRecords = [];
+let milestonePage = 0;
+const milestonesPerPage = 2;
+let nextTaskWeek = null;
+
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("open-next-task")?.addEventListener("click", () => {
+    if (!currentTimeline || nextTaskWeek === null) return;
+    const index = currentTimeline.weeks.findIndex(week => week.week_number === nextTaskWeek);
+    if (index < 0) return;
+    milestonePage = Math.floor(index / milestonesPerPage);
+    renderTimeline(currentTimeline);
+    document.getElementById("milestones-section").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  document.getElementById("weeks-page")?.addEventListener("change", event => {
+    milestonePage = Number(event.target.value);
+    if (currentTimeline) renderTimeline(currentTimeline);
+  });
+  document.getElementById("weeks-previous")?.addEventListener("click", () => {
+    milestonePage = Math.max(0, milestonePage - 1);
+    if (currentTimeline) renderTimeline(currentTimeline);
+  });
+  document.getElementById("weeks-next")?.addEventListener("click", () => {
+    if (currentTimeline && (milestonePage + 1) * milestonesPerPage < currentTimeline.weeks.length) {
+      milestonePage++;
+      renderTimeline(currentTimeline);
+    }
+  });
+});
 
 async function apiRequest(url, options = {}) {
   const response = await fetch(url, {
@@ -78,7 +106,19 @@ function renderTimeline(timeline) {
 
   const container = document.getElementById("timeline-weeks");
   container.replaceChildren();
-  weeksData.forEach(week => {
+  const pageCount = Math.ceil(weeksData.length / milestonesPerPage);
+  milestonePage = Math.min(milestonePage, Math.max(0, pageCount - 1));
+  const pageSelect = document.getElementById("weeks-page");
+  pageSelect.replaceChildren();
+  for (let page = 0; page < pageCount; page++) {
+    const first = weeksData[page * milestonesPerPage].week_number;
+    const last = weeksData[Math.min(weeksData.length - 1, (page + 1) * milestonesPerPage - 1)].week_number;
+    pageSelect.add(new Option(first === last ? `Week ${first}` : `Weeks ${first}–${last}`, String(page)));
+  }
+  pageSelect.value = String(milestonePage);
+  document.getElementById("weeks-previous").disabled = milestonePage === 0;
+  document.getElementById("weeks-next").disabled = milestonePage >= pageCount - 1;
+  weeksData.slice(milestonePage * milestonesPerPage, (milestonePage + 1) * milestonesPerPage).forEach(week => {
     const card = document.createElement("article");
     card.className = "week-card rounded-2xl p-5 sm:p-6 space-y-4";
     card.dataset.weekNumber = week.week_number;
@@ -215,6 +255,12 @@ function animateProgressRing(ring, label, targetPercent, radius, duration = 1500
 async function loadProjectProgress() {
   const data = await apiRequest(`/api/project/${currentProjectId}/progress`);
   taskRecords = Array.isArray(data.tasks) ? data.tasks : [];
+  const next = taskRecords.find(task => task.status === "in_progress") ||
+    taskRecords.find(task => task.status === "pending");
+  const nextCard = document.getElementById("next-task-card");
+  nextTaskWeek = next?.week_number ?? null;
+  nextCard.hidden = !next;
+  if (next) document.getElementById("next-task-title").textContent = next.task_title || next.title || "Open task";
   const progress = data.progress || {};
   const percentage = Number(progress.completion_percentage || 0);
   const safePercentage = Math.min(100, Math.max(0, percentage));

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Notification history - Mentora</title>
+  {% include 'partials/mentora_theme_head.html' %}
+</head>
+<body class="mentora-theme" data-role="{{ role }}">
+  {% set mentora_nav = true %}
+  {% include 'partials/mentora_header.html' %}
+  <main class="notification-history">
+    <p class="history-kicker">Your workspace</p>
+    <h1>Notification history</h1>
+    <p class="history-intro">Review your previous conversations, requests and project updates.</p>
+    <section aria-label="Notification history">
+      {% for event in events %}
+      <a class="history-item" href="{{ event.href }}" data-event-key="{{ event.key }}" data-event-type="{{ event.type }}">
+        <span class="history-icon" data-notification-icon="{{ event.icon or event.type }}"></span>
+        <span class="history-item-content">
+        <span class="history-item-heading"><strong>{{ event.title }}</strong><span>{{ 'Unread' if not event.read else 'Read' }}</span></span>
+        {% if event.preview %}<span>{{ event.preview }}</span>{% endif %}
+        <time datetime="{{ event.created_at }}">{{ event.created_at[:10] }}</time>
+        </span>
+      </a>
+      {% else %}
+      <p class="history-empty">No notifications in your history yet.</p>
+      {% endfor %}
+    </section>
+    <nav class="history-pagination" aria-label="History pages">
+      {% if page > 1 %}<a href="/notifications?page={{ page - 1 }}">Previous</a>{% endif %}
+      <span>Page {{ page }}</span>
+      {% if has_next %}<a href="/notifications?page={{ page + 1 }}">Next</a>{% endif %}
+    </nav>
+  </main>
+  <script src="{{ url_for('static', filename='js/mentoring.js') }}"></script>
+</body>
+</html>

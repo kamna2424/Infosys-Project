@@ -12,11 +12,17 @@
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 
     <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
+    {% include 'partials/mentora_theme_head.html' %}
 </head>
 
-<body data-project-id="{{ project.id }}">
+<body class="mentora-theme {% if request.args.get('embedded') == '1' %}chat-embedded{% endif %}" data-project-id="{{ project.id }}">
 
-    <div class="chat-container">
+    {% if request.args.get('embedded') != '1' %}
+  {% set mentora_back_href = '/' %}
+  {% set mentora_back_label = 'Dashboard' %}
+  {% include 'partials/mentora_header.html' %}
+  {% endif %}
+<div class="chat-container">
 
         <!-- Header -->
         <header class="chat-header">
@@ -32,9 +38,7 @@
 
             </div>
 
-            {% if request.args.get('embedded') != '1' %}
-                <a href="/" class="back-button">← Dashboard</a>
-            {% endif %}
+            
 
         </header>
                 <div class="chat-session-bar">

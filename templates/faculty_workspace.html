@@ -1,0 +1,47 @@
+<div id="view-faculty-workspace" class="hidden faculty-workspace">
+  <header class="faculty-overview-header">
+    <div>
+      <p class="faculty-eyebrow">Faculty workspace</p>
+      <h2>Mentor studio</h2>
+      <p>Monitor your students and plan your next conversation.</p>
+    </div>
+    <nav class="faculty-actions" aria-label="Faculty pages">
+      <a href="/mentoring" class="faculty-link">Messages</a>
+      <a href="/supervision" class="faculty-link">Supervision</a>
+    </nav>
+  </header>
+  <nav class="faculty-view-tabs" aria-label="Faculty dashboard sections">
+    <button type="button" data-faculty-view="overview" aria-pressed="true"><span data-faculty-icon="overview"></span> Overview</button>
+    <button type="button" data-faculty-view="students" aria-pressed="false"><span data-faculty-icon="profile"></span> Students</button>
+  </nav>
+  <p id="faculty-status" role="status" aria-live="polite"></p>
+  <section class="faculty-stats" aria-label="Supervision overview" data-faculty-panel="overview">
+    <div><span data-faculty-icon="profile"></span><span>Students</span><strong id="faculty-students">—</strong></div>
+    <div><span data-faculty-icon="plan"></span><span>Projects</span><strong id="faculty-total">—</strong></div>
+    <div><span data-faculty-icon="updates"></span><span>Needs attention</span><strong id="faculty-attention">—</strong></div>
+    <div><span data-faculty-icon="risk"></span><span>At risk</span><strong id="faculty-risk">—</strong></div>
+  </section>
+  <section class="faculty-panel" data-faculty-panel="overview">
+    <div class="faculty-toolbar">
+      <div><p class="faculty-eyebrow">Student workspaces</p><h3>Projects and weekly progress</h3></div>
+      <button type="button" class="faculty-link" data-faculty-view="students">View students →</button>
+    </div>
+    <p class="faculty-note">Choose a student, then a project to view weekly reports and task progress.</p>
+  </section>
+  <section class="faculty-panel" data-faculty-panel="overview">
+    <p class="faculty-eyebrow">Follow-up</p>
+    <h3>Students to check in with</h3>
+    <div id="faculty-priority-list"></div>
+  </section>
+  <section class="faculty-panel" data-faculty-panel="students" hidden>
+    <div class="faculty-toolbar">
+      <div><p class="faculty-eyebrow">Roster</p><h3>My students</h3></div>
+      <div class="faculty-actions">
+        <input id="faculty-search" type="search" aria-label="Search students" placeholder="Search students">
+        <button id="faculty-refresh" type="button" class="faculty-link">Refresh</button>
+      </div>
+    </div>
+    <div id="faculty-student-list" class="faculty-student-list"></div>
+  </section>
+  <p class="faculty-note" data-faculty-panel="overview">Health indicators use recorded risks, challenges and task availability.</p>
+</div>

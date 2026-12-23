@@ -3,6 +3,7 @@ import json
 
 from sqlalchemy import (
     Column,
+    LargeBinary,
     Integer,
     String,
     Text,
@@ -397,3 +398,82 @@ class ProgressUpdate(Base):
         "ProjectIdea",
         back_populates="progress_updates"
     )
+
+
+class FacultyStudent(Base):
+    """A student included in a faculty member's supervision roster."""
+    __tablename__ = "faculty_students"
+
+    faculty_id = Column(Integer, ForeignKey("users.id"), primary_key=True)
+    student_id = Column(Integer, ForeignKey("users.id"), primary_key=True)
+    added_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class FacultyNote(Base):
+    """A faculty member's meeting notes for a student."""
+    __tablename__ = "faculty_notes"
+
+    id = Column(Integer, primary_key=True)
+    faculty_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    student_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    note = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class MentoringMessage(Base):
+    """Guidance and help requests exchanged by a faculty member and student."""
+    __tablename__ = "mentoring_messages"
+
+    id = Column(Integer, primary_key=True)
+    faculty_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    student_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    sender_role = Column(String(20), nullable=False)
+    kind = Column(String(30), nullable=False, default="guidance")
+    body = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    read_at = Column(DateTime, nullable=True)
+
+
+class MentoringAttachment(Base):
+    """A document deliberately shared in a mentoring conversation."""
+    __tablename__ = "mentoring_attachments"
+
+    id = Column(Integer, primary_key=True)
+    message_id = Column(Integer, ForeignKey("mentoring_messages.id"), nullable=False, unique=True)
+    filename = Column(String(255), nullable=False)
+    content_type = Column(String(150), nullable=False)
+    content = Column(LargeBinary, nullable=False)
+
+
+class SupervisionRequest(Base):
+    """A request that the other participant must accept."""
+    __tablename__ = "supervision_requests"
+
+    id = Column(Integer, primary_key=True)
+    faculty_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    student_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    initiated_by = Column(String(20), nullable=False)
+    status = Column(String(20), nullable=False, default="pending")
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    responded_at = Column(DateTime, nullable=True)
+
+
+class NotificationReceipt(Base):
+    """Records when a user opens a supervision notification."""
+    __tablename__ = "notification_receipts"
+
+    user_id = Column(Integer, ForeignKey("users.id"), primary_key=True)
+    event_key = Column(String(100), primary_key=True)
+    seen_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class ChatbotActivity(Base):
+    """A dashboard notification for a chatbot check-in or saved progress change."""
+    __tablename__ = "chatbot_activities"
+
+    id = Column(Integer, primary_key=True)
+    project_id = Column(Integer, ForeignKey("project_ideas.id"), nullable=False, index=True)
+    student_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    kind = Column(String(30), nullable=False)
+    summary = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

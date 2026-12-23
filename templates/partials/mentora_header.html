@@ -1,0 +1,20 @@
+<header class="mentora-header">
+  <div class="mentora-header-inner">
+    {% include 'partials/mentora_brand.html' %}
+    <div class="mentora-header-actions">
+    {% if mentora_nav %}
+    <div class="mentora-header-tools">
+    <nav class="mentora-header-nav" aria-label="Workspace navigation">
+      <a href="/">Dashboard</a>
+      <a href="/mentoring" {% if view == 'messages' %}aria-current="page"{% endif %}>Messages</a>
+      <a href="/supervision" {% if view == 'supervision' %}aria-current="page"{% endif %}>Supervision</a>
+    </nav>
+    {% include 'partials/notification_center.html' %}
+    </div>
+    {% elif mentora_back_href %}
+    <a class="mentora-header-back" href="{{ mentora_back_href }}">← {{ mentora_back_label }}</a>
+    {% endif %}
+    {% include 'partials/appearance_settings.html' %}
+    </div>
+  </div>
+</header>
