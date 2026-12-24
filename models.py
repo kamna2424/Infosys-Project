@@ -164,6 +164,7 @@ class ProjectIdea(Base):
 
     technology_stack_report_json = Column(Text, default="{}")
     technology_stack_status = Column(String(50), default="not_started")
+    risk_assessment_json = Column(Text, default="{}")
 
     created_at = Column(DateTime, default=datetime.utcnow)
 
@@ -248,6 +249,20 @@ class ProjectIdea(Base):
             value if isinstance(value, dict) else {}
         )
 
+    @property
+    def risk_assessment(self):
+        try:
+            return json.loads(self.risk_assessment_json or "{}")
+        except (TypeError, ValueError):
+            return {}
+
+    @risk_assessment.setter
+    def risk_assessment(self, value):
+        self.risk_assessment_json = json.dumps(
+            value if isinstance(value, dict) else {}
+        )
+
+
     def to_dict(self):
         return {
             "id": self.id,
@@ -273,6 +288,7 @@ class ProjectIdea(Base):
             "technology_stack_status": (
                 self.technology_stack_status or "not_started"
             ),
+            "risk_assessment": self.risk_assessment,
             "created_at": (
                 self.created_at.strftime("%b %d, %Y - %H:%M")
                 if self.created_at else ""

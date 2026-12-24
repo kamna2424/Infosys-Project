@@ -72,6 +72,14 @@ def init_db():
                 )
             )
 
+        if "risk_assessment_json" not in project_columns:
+            connection.execute(
+                text(
+                    "ALTER TABLE project_ideas "
+                    "ADD COLUMN risk_assessment_json TEXT DEFAULT '{}'"
+                )
+            )
+
     # --------------------------------------------------------
     # USERS TABLE MIGRATIONS
     # --------------------------------------------------------
