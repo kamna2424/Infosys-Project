@@ -1575,6 +1575,301 @@ async function handleEditProfileSubmit(e) {
 
 const technologyStackPending = new Set();
 
+// ==========================================
+// TECHNOLOGY STACK REPORT RENDERING
+// ==========================================
+
+function renderTechnologyStackReport(report) {
+
+  const container = document.getElementById("techstack-result");
+
+  if (!container || !report) return;
+
+  container.replaceChildren();
+
+  // Helper: Create HTML elements safely
+  function createElement(tag, className, text = "") {
+    const element = document.createElement(tag);
+
+    if (className) {
+      element.className = className;
+    }
+
+    if (text !== "") {
+      element.textContent = text;
+    }
+
+    return element;
+  }
+
+  // Helper: Create a report section
+  function createSection(title, content) {
+
+    const section = createElement(
+      "div",
+      "bg-surface-card border border-surface-border rounded-2xl p-5 space-y-3"
+    );
+
+    section.appendChild(
+      createElement(
+        "h3",
+        "text-base font-bold text-white",
+        title
+      )
+    );
+
+    section.appendChild(content);
+
+    return section;
+  }
+
+  // Helper: Create a list
+  function createList(items) {
+
+    const list = createElement(
+      "ul",
+      "space-y-2"
+    );
+
+    (items || []).forEach(item => {
+
+      const li = createElement(
+        "li",
+        "flex items-start gap-2 text-sm text-slate-300"
+      );
+
+      const bullet = createElement(
+        "span",
+        "text-blue-400",
+        "•"
+      );
+
+      const text = createElement(
+        "span",
+        "",
+        String(item)
+      );
+
+      li.append(bullet, text);
+      list.appendChild(li);
+
+    });
+
+    if (!items || items.length === 0) {
+      list.appendChild(
+        createElement(
+          "li",
+          "text-sm text-slate-400",
+          "No information available."
+        )
+      );
+    }
+
+    return list;
+  }
+
+
+  // ==========================================
+  // PROJECT SUMMARY
+  // ==========================================
+
+  container.appendChild(
+    createSection(
+      "Project Summary",
+      createElement(
+        "p",
+        "text-sm text-slate-300 leading-relaxed",
+        report.project_summary || "No project summary available."
+      )
+    )
+  );
+
+
+  // ==========================================
+  // COMPLEXITY
+  // ==========================================
+
+  const complexityCard = createElement(
+    "div",
+    "bg-surface-card border border-surface-border rounded-2xl p-5"
+  );
+
+  complexityCard.appendChild(
+    createElement(
+      "p",
+      "text-sm text-slate-400",
+      "Estimated Project Complexity"
+    )
+  );
+
+  complexityCard.appendChild(
+    createElement(
+      "p",
+      "text-2xl font-bold text-blue-400 mt-2",
+      report.estimated_complexity || "Not specified"
+    )
+  );
+
+  container.appendChild(complexityCard);
+
+
+  // ==========================================
+  // RECOMMENDED TECHNOLOGY STACK
+  // ==========================================
+
+  const stackSection = createElement(
+    "div",
+    "bg-surface-card border border-surface-border rounded-2xl p-5 space-y-4"
+  );
+
+  stackSection.appendChild(
+    createElement(
+      "h3",
+      "text-base font-bold text-white",
+      "Recommended Technology Stack"
+    )
+  );
+
+  const stackGrid = createElement(
+    "div",
+    "grid grid-cols-1 md:grid-cols-2 gap-4"
+  );
+
+  (report.recommended_stack || []).forEach(item => {
+
+    const card = createElement(
+      "div",
+      "bg-slate-800/60 border border-slate-700 rounded-xl p-4 space-y-3"
+    );
+
+    card.appendChild(
+      createElement(
+        "p",
+        "text-xs font-semibold uppercase tracking-wide text-blue-400",
+        item.component || "Technology"
+      )
+    );
+
+    card.appendChild(
+      createElement(
+        "h4",
+        "text-lg font-bold text-white",
+        item.technology || "Not specified"
+      )
+    );
+
+    card.appendChild(
+      createElement(
+        "p",
+        "text-sm text-slate-300 leading-relaxed",
+        item.reason || "No explanation provided."
+      )
+    );
+
+    // Difficulty badge
+    const difficulty = createElement(
+      "span",
+      "inline-block px-3 py-1 rounded-full text-xs font-semibold bg-blue-500/10 text-blue-300",
+      item.difficulty || "Not specified"
+    );
+
+    card.appendChild(difficulty);
+
+    // Alternatives
+    const alternatives = createElement(
+      "div",
+      "pt-2 border-t border-slate-700"
+    );
+
+    alternatives.appendChild(
+      createElement(
+        "p",
+        "text-xs font-semibold text-slate-400 mb-2",
+        "Alternatives"
+      )
+    );
+
+    alternatives.appendChild(
+      createList(item.alternatives || [])
+    );
+
+    card.appendChild(alternatives);
+
+    stackGrid.appendChild(card);
+
+  });
+
+  stackSection.appendChild(stackGrid);
+  container.appendChild(stackSection);
+
+
+  // ==========================================
+  // SKILL ANALYSIS
+  // ==========================================
+
+  const skillGrid = createElement(
+    "div",
+    "grid grid-cols-1 md:grid-cols-2 gap-4"
+  );
+
+  skillGrid.appendChild(
+    createSection(
+      "Matched Skills",
+      createList(report.matched_skills || [])
+    )
+  );
+
+  skillGrid.appendChild(
+    createSection(
+      "Skills to Learn",
+      createList(report.skill_gaps || [])
+    )
+  );
+
+  container.appendChild(skillGrid);
+
+
+  // ==========================================
+  // LEARNING RESOURCES
+  // ==========================================
+
+  container.appendChild(
+    createSection(
+      "Recommended Learning Resources",
+      createList(report.learning_resources || [])
+    )
+  );
+
+
+  // ==========================================
+  // COMPATIBILITY NOTES
+  // ==========================================
+
+  container.appendChild(
+    createSection(
+      "Technology Compatibility Notes",
+      createList(report.compatibility_notes || [])
+    )
+  );
+
+
+  // ==========================================
+  // OVERALL REASONING
+  // ==========================================
+
+  container.appendChild(
+    createSection(
+      "AI Recommendation Reasoning",
+      createElement(
+        "p",
+        "text-sm text-slate-300 leading-relaxed",
+        report.overall_reasoning || "No additional reasoning available."
+      )
+    )
+  );
+
+}
+
 function renderTechnologyStackTab() {
   const active = getActiveProject();
 
@@ -1709,8 +2004,14 @@ function renderRiskAssessmentTab() {
   }
 
   btn.disabled = false;
-  btn.innerText = "Generate Risk Assessment";
 
+  if (active.risk_assessment) {
+    btn.innerText = "Regenerate Risk Assessment";
+    renderRiskAssessmentReport(active.risk_assessment);
+    return;
+  }
+
+  btn.innerText = "Generate Risk Assessment";
   container.appendChild(
     makeEmptyAgentBox(
       "Risk Assessment Not Generated Yet",
@@ -1782,81 +2083,295 @@ async function generateActiveProjectRiskAssessment() {
   }
 }
 
-
 function renderRiskAssessmentReport(report) {
   const container = document.getElementById("studio-risk-content");
   container.replaceChildren();
 
-  const summary = document.createElement("div");
-  summary.className = "bg-surface-card border border-surface-border rounded-2xl p-5 space-y-3";
+  const risks = Array.isArray(report.identified_risks)
+    ? report.identified_risks
+    : [];
 
-  const heading = document.createElement("h3");
-  heading.className = "text-lg font-bold text-white";
-  heading.innerText = "Risk Assessment Summary";
+  const createElement = (tag, className, text) => {
+    const element = document.createElement(tag);
+    element.className = className;
+    if (text !== undefined && text !== null) {
+      element.textContent = text;
+    }
+    return element;
+  };
 
-  const level = document.createElement("p");
-  level.className = "text-sm font-bold text-amber-300";
-  level.innerText = `Overall Risk Level: ${report.overall_risk_level || "Not specified"}`;
+  const priorityStyles = {
+    critical: {
+      text: "text-rose-300",
+      badge: "bg-rose-500/10 text-rose-300 border-rose-500/30",
+      bar: "bg-rose-500",
+      cell: "bg-rose-500/20"
+    },
+    high: {
+      text: "text-orange-300",
+      badge: "bg-orange-500/10 text-orange-300 border-orange-500/30",
+      bar: "bg-orange-500",
+      cell: "bg-orange-500/20"
+    },
+    medium: {
+      text: "text-amber-300",
+      badge: "bg-amber-500/10 text-amber-300 border-amber-500/30",
+      bar: "bg-amber-500",
+      cell: "bg-amber-500/20"
+    },
+    low: {
+      text: "text-emerald-300",
+      badge: "bg-emerald-500/10 text-emerald-300 border-emerald-500/30",
+      bar: "bg-emerald-500",
+      cell: "bg-emerald-500/20"
+    }
+  };
 
-  const total = document.createElement("p");
-  total.className = "text-xs text-slate-300";
-  total.innerText = `Total Identified Risks: ${report.total_risks ?? 0}`;
+  const priority = value => String(value || "").toLowerCase();
+  const styleFor = value => priorityStyles[priority(value)] || {
+    text: "text-slate-300",
+    badge: "bg-slate-700/40 text-slate-300 border-slate-600",
+    bar: "bg-slate-500",
+    cell: "bg-slate-700/40"
+  };
 
-  const description = document.createElement("p");
-  description.className = "text-xs text-slate-300 leading-relaxed";
-  description.innerText = report.risk_summary || "";
+  const count = level =>
+    risks.filter(risk => priority(risk.priority) === level).length;
 
-  summary.append(heading, level, total, description);
-  container.appendChild(summary);
+  const panel = "bg-surface-card border border-surface-border rounded-xl p-3 sm:p-4";
+  const heading = "text-sm font-semibold text-white";
+  const muted = "text-xs text-slate-400";
+  const body = "text-sm text-slate-300 leading-relaxed";
 
-  // Individual identified risks
-  const risks = report.identified_risks || [];
+  // Compact report header
+  const header = createElement("div", `${panel} space-y-1.5`);
+  header.append(
+    createElement("p", "text-[10px] font-semibold uppercase tracking-wider text-indigo-300",
+      "Mentora Project Intelligence"),
+    createElement("h2", "text-lg font-semibold text-white",
+      report.project_name || "Project Risk Assessment"),
+    createElement("p", muted, "Project risk analysis and mitigation report")
+  );
 
-  risks.forEach((risk, index) => {
-    const card = document.createElement("div");
-    card.className = "bg-surface-card border border-surface-border rounded-2xl p-5 space-y-3";
+  const metadata = createElement("div", "flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-400");
+  metadata.appendChild(createElement("span", "",
+    `Generated by ${report.generated_by || "Risk Assessment Agent"}`));
 
-    const title = document.createElement("h4");
-    title.className = "text-sm font-bold text-white";
-    title.innerText = `${risk.risk_id || `Risk ${index + 1}`} - ${risk.risk_category || "General Risk"}`;
+  if (report.generated_at) {
+    const date = new Date(report.generated_at);
+    const formatted = Number.isNaN(date.getTime())
+      ? report.generated_at
+      : date.toLocaleString("en-IN", {
+        day: "2-digit", month: "short", year: "numeric",
+        hour: "2-digit", minute: "2-digit"
+      });
+    metadata.appendChild(createElement("span", "", formatted));
+  }
 
-    const priority = document.createElement("p");
-    priority.className = "text-xs font-bold text-amber-300";
-    priority.innerText = `Priority: ${risk.priority || "Not specified"}`;
+  header.appendChild(metadata);
+  container.appendChild(header);
 
-    const details = document.createElement("p");
-    details.className = "text-xs text-slate-300 leading-relaxed";
-    details.innerText = risk.risk_description || "";
+  // Small summary cards
+  const summaryGrid = createElement("div", "grid grid-cols-2 xl:grid-cols-4 gap-2");
+  const cards = [
+    {
+      label: "Overall Risk", value: report.overall_risk_level || "N/A",
+      icon: "●", color: styleFor(report.overall_risk_level).text
+    },
+    { label: "Total Risks", value: risks.length, icon: "#", color: "text-indigo-300" },
+    {
+      label: "High Priority", value: count("high") + count("critical"),
+      icon: "▲", color: "text-orange-300"
+    },
+    { label: "Medium Priority", value: count("medium"), icon: "●", color: "text-amber-300" }
+  ];
 
-    const evaluation = document.createElement("p");
-    evaluation.className = "text-xs text-slate-400";
-    evaluation.innerText =
-      `Likelihood: ${risk.likelihood || "N/A"} · Impact: ${risk.impact || "N/A"} · Score: ${risk.risk_score ?? "N/A"}`;
+  cards.forEach(item => {
+    const card = createElement("div",
+      "bg-surface-card border border-surface-border rounded-xl p-3");
+    const top = createElement("div", "flex items-center justify-between gap-1");
+    top.append(
+      createElement("span", "text-[11px] text-slate-400", item.label),
+      createElement("span",
+        `w-6 h-6 shrink-0 rounded-md bg-slate-800 flex items-center justify-center text-xs ${item.color}`,
+        item.icon)
+    );
+    card.append(top, createElement("p",
+      `text-xl font-semibold mt-1 ${item.color}`, String(item.value)));
+    summaryGrid.appendChild(card);
+  });
+  container.appendChild(summaryGrid);
 
-    const mitigation = document.createElement("p");
-    mitigation.className = "text-xs text-emerald-300 leading-relaxed";
-    mitigation.innerText = `Mitigation: ${risk.mitigation_strategy || risk.mitigation || "Not specified"}`;
+  const overview = createElement("div", `${panel} space-y-1`);
+  overview.append(
+    createElement("h3", heading, "Risk Overview"),
+    createElement("p", body, report.risk_summary || "No risk summary available.")
+  );
+  container.appendChild(overview);
 
-    const contingency = document.createElement("p");
-    contingency.className = "text-xs text-indigo-300 leading-relaxed";
-    contingency.innerText = `Contingency: ${risk.contingency_plan || risk.contingency || "Not specified"}`;
+  // Compact distribution and matrix
+  const charts = createElement("div", "grid grid-cols-1 md:grid-cols-2 gap-3 items-start");
+  const distribution = createElement("div", `${panel} space-y-3`);
+  distribution.appendChild(createElement("h3", heading, "Risk Priority Distribution"));
 
-    card.append(title, priority, details, evaluation, mitigation, contingency);
-    container.appendChild(card);
+  ["critical", "high", "medium", "low"].forEach(level => {
+    const row = createElement("div", "space-y-1");
+    const labels = createElement("div", "flex justify-between text-xs text-slate-300");
+    labels.append(
+      createElement("span", "capitalize", level),
+      createElement("span", "font-medium", String(count(level)))
+    );
+    const track = createElement("div", "h-1.5 bg-slate-700/60 rounded-full overflow-hidden");
+    const bar = createElement("div", `${styleFor(level).bar} h-full rounded-full`);
+    bar.style.width = risks.length ? `${count(level) / risks.length * 100}%` : "0%";
+    track.appendChild(bar);
+    row.append(labels, track);
+    distribution.appendChild(row);
   });
 
-  // Recommendations
-  if (Array.isArray(report.recommendations) && report.recommendations.length) {
-    container.appendChild(
-      makeReportListSection(
-        "Risk Management Recommendations",
-        report.recommendations,
-        "text-teal-300",
-        true
-      )
+  const matrixSection = createElement("div", `${panel} space-y-2`);
+  matrixSection.append(
+    createElement("h3", heading, "Risk Assessment Matrix"),
+    createElement("p", "text-[11px] text-slate-400", "Likelihood × impact")
+  );
+
+  const table = createElement("table", "w-full table-fixed text-center text-[11px] border-collapse");
+  const headerRow = document.createElement("tr");
+  ["L / I", "Low", "Medium", "High"].forEach(label => {
+    headerRow.appendChild(createElement("th", "p-1 font-medium text-slate-400", label));
+  });
+  table.appendChild(headerRow);
+
+  const numeric = { Low: 1, Medium: 2, High: 3 };
+  ["High", "Medium", "Low"].forEach(likelihood => {
+    const row = document.createElement("tr");
+    row.appendChild(createElement("th", "p-1 font-medium text-slate-400", likelihood));
+
+    ["Low", "Medium", "High"].forEach(impact => {
+      const score = numeric[likelihood] * numeric[impact];
+      const severity = score > 6 ? "critical" : score > 4 ? "high"
+        : score > 2 ? "medium" : "low";
+      const matches = risks.filter(risk =>
+        priority(risk.likelihood) === priority(likelihood) &&
+        priority(risk.impact) === priority(impact)
+      ).length;
+      const td = createElement("td", "p-0.5");
+      const cell = createElement("div", `rounded-md py-1 ${styleFor(severity).cell}`);
+      cell.append(
+        createElement("p", "font-semibold text-white", String(matches)),
+        createElement("p", "text-[10px] text-slate-300 capitalize", severity)
+      );
+      td.appendChild(cell);
+      row.appendChild(td);
+    });
+    table.appendChild(row);
+  });
+
+  matrixSection.appendChild(table);
+  charts.append(distribution, matrixSection);
+  container.appendChild(charts);
+
+  // Compact individual risk cards
+  const risksSection = createElement("div", "space-y-3");
+  const risksHeading = createElement("div", "flex items-center justify-between gap-2");
+  risksHeading.append(
+    createElement("h3", "text-lg font-semibold text-white", "Identified Project Risks"),
+    createElement("span", muted, `${risks.length} risks identified`)
+  );
+  risksSection.appendChild(risksHeading);
+
+  if (!risks.length) {
+    risksSection.appendChild(createElement("p", `${panel} ${muted}`,
+      "No individual risks were identified."));
+  }
+
+  risks.forEach((risk, index) => {
+    const style = styleFor(risk.priority);
+    const card = createElement("div",
+      "bg-surface-card border border-surface-border rounded-xl overflow-hidden");
+    card.appendChild(createElement("div", `h-0.5 ${style.bar}`));
+    const content = createElement("div", "p-3 sm:p-4 space-y-3");
+    const top = createElement("div", "flex flex-wrap items-center justify-between gap-2");
+    const title = createElement("div", "space-y-0.5");
+    title.append(
+      createElement("p", "text-[10px] uppercase tracking-wide text-slate-400",
+        risk.risk_id || `RISK-${String(index + 1).padStart(3, "0")}`),
+      createElement("h4", heading, risk.risk_category || "General Risk")
     );
+    top.append(
+      title,
+      createElement("span", `px-2 py-0.5 rounded-full border text-[11px] font-medium ${style.badge}`,
+        `${risk.priority || "Unspecified"} Priority`)
+    );
+    content.append(
+      top,
+      createElement("p", body, risk.risk_description || "No description available.")
+    );
+
+    const metrics = createElement("div", "grid grid-cols-3 gap-2");
+    [
+      ["Likelihood", risk.likelihood],
+      ["Impact", risk.impact],
+      ["Risk Score", risk.risk_score]
+    ].forEach(([label, value]) => {
+      const metric = createElement("div", "bg-slate-800/60 rounded-lg px-2 py-1.5");
+      metric.append(
+        createElement("p", "text-[10px] text-slate-400", label),
+        createElement("p", "text-sm font-semibold text-white", String(value ?? "N/A"))
+      );
+      metrics.appendChild(metric);
+    });
+    content.appendChild(metrics);
+
+    [
+      ["Mitigation Strategy", risk.mitigation_strategy, "emerald"],
+      ["Contingency Plan", risk.contingency_plan, "indigo"]
+    ].forEach(([label, text, color]) => {
+      const box = createElement("div",
+        `rounded-lg bg-${color}-500/5 border border-${color}-500/20 p-2.5 space-y-1`);
+      box.append(
+        createElement("p", `text-xs font-semibold text-${color}-300`, label),
+        createElement("p", "text-xs text-slate-300 leading-relaxed", text || "Not specified.")
+      );
+      content.appendChild(box);
+    });
+
+    if (risk.status) {
+      content.appendChild(createElement("p", muted, `Status: ${risk.status}`));
+    }
+    card.appendChild(content);
+    risksSection.appendChild(card);
+  });
+  container.appendChild(risksSection);
+
+  // Compact action plan
+  if (Array.isArray(report.recommendations) && report.recommendations.length) {
+    const section = createElement("div", `${panel} space-y-2`);
+    const title = createElement("div", "flex items-center gap-2");
+    title.append(
+      createElement("span",
+        "w-6 h-6 rounded-md bg-teal-500/10 text-teal-300 flex items-center justify-center text-xs",
+        "✓"),
+      createElement("h3", heading, "Risk Management Action Plan")
+    );
+    section.appendChild(title);
+
+    report.recommendations.forEach((recommendation, index) => {
+      const item = createElement("div", "flex items-start gap-2 rounded-lg bg-slate-800/50 p-2");
+      const text = typeof recommendation === "string" ? recommendation
+        : recommendation?.recommendation || recommendation?.description || JSON.stringify(recommendation);
+      item.append(
+        createElement("span",
+          "w-6 h-6 shrink-0 rounded-md bg-teal-500/10 text-teal-300 flex items-center justify-center text-[10px]",
+          String(index + 1).padStart(2, "0")),
+        createElement("p", "text-xs text-slate-300 leading-relaxed", text)
+      );
+      section.appendChild(item);
+    });
+    container.appendChild(section);
   }
 }
+
 function toggleMentorWidget() {
   const popup = document.getElementById("mentor-popup");
   const frame = document.getElementById("mentor-frame");
