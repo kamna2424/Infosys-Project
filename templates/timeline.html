@@ -50,17 +50,13 @@
     .week-card { background:linear-gradient(145deg,rgba(20,31,53,.96),rgba(12,20,37,.96)); border:1px solid rgba(148,163,184,.13); }
     .muted-label { color:#8da0bd; }
   </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/mentora-theme.css') }}">
+  {% include 'partials/appearance_head.html' %}
 </head>
-<body class="min-h-screen text-slate-100 antialiased font-sans">
-  <header class="sticky top-0 z-30 border-b border-white/10 bg-ink-950/80 backdrop-blur-xl">
-    <div class="max-w-7xl mx-auto px-5 lg:px-8 py-4 flex items-center justify-between gap-4">
-      <a href="/" class="flex items-center gap-3">
-        <span class="h-10 w-10 rounded-xl grid place-items-center bg-gradient-to-br from-blue-500 to-indigo-600 shadow-glow text-white text-xl">✦</span>
-        <span><span class="block font-display text-xl font-extrabold tracking-tight">Mentora<span class="text-teal-400">.</span></span><span class="block text-[10px] tracking-[.2em] uppercase text-slate-500">Academic Project Studio</span></span>
-      </a>
-      <a href="/" class="text-sm text-slate-400 hover:text-white transition">← <span class="hidden sm:inline">Back to project studio</span><span class="sm:hidden">Back</span></a>
-    </div>
-  </header>
+<body class="mentora-theme min-h-screen text-slate-100 antialiased font-sans">
+  {% set mentora_back_href = '/?workspace=studio&project_id=' ~ project.id %}
+  {% set mentora_back_label = 'Back to project studio' %}
+  {% include 'partials/mentora_header.html' %}
 
   <main id="timeline-page" data-project-id="{{ project.id }}" class="max-w-7xl mx-auto px-5 lg:px-8 py-8 lg:py-10 space-y-8 soft-grid">
     <section class="relative overflow-hidden rounded-3xl border border-blue-400/20 bg-gradient-to-br from-blue-950/80 via-indigo-950/70 to-ink-900 p-6 sm:p-8 shadow-glow">
@@ -100,13 +96,23 @@
       </div>
     </section>
 
-    <section id="timeline-summary" class="hidden glass rounded-2xl p-5 sm:p-6 space-y-2">
-      <p class="text-[10px] font-bold uppercase tracking-[.18em] text-teal-300">Roadmap brief</p><h2 class="font-display text-xl font-bold text-white">The plan at a glance</h2>
-      <p id="timeline-summary-text" class="text-sm leading-6 text-slate-300"></p><div id="timeline-assumptions" class="text-xs leading-5 text-slate-500"></div>
-    </section>
+    <details id="timeline-summary" class="hidden glass rounded-2xl p-4">
+      <summary class="cursor-pointer font-display font-bold text-white">▤ Roadmap brief</summary>
+      <p id="timeline-summary-text" class="mt-2 text-sm leading-6 text-slate-300"></p><div id="timeline-assumptions" class="text-xs leading-5 text-slate-500"></div>
+    </details>
 
-    <section class="space-y-4">
+    <section id="next-task-card" class="next-task-card" hidden>
+      <div><p>Suggested next task</p><strong id="next-task-title"></strong></div>
+      <button id="open-next-task" type="button">Open milestone</button>
+    </section>
+    <section id="milestones-section" class="space-y-4">
       <div class="flex flex-wrap items-end justify-between gap-3"><div><p class="text-[10px] font-bold uppercase tracking-[.2em] text-blue-300">Execution plan</p><h2 class="font-display text-2xl font-bold text-white mt-1">Weekly milestones</h2><p class="mt-1 text-xs text-slate-500">Update each task as you make progress. Your dashboard recalculates automatically.</p></div><span id="week-count-label" class="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-400">0 weeks</span></div>
+      <div class="timeline-navigation">
+        <button id="weeks-previous" type="button">Previous</button>
+        <label for="weeks-page">Milestones</label>
+        <select id="weeks-page"></select>
+        <button id="weeks-next" type="button">Next</button>
+      </div>
       <div id="timeline-weeks" class="grid grid-cols-1 xl:grid-cols-2 gap-4"></div>
     </section>
 

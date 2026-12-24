@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from threading import Lock
 
 from models import AgentLog, ChatMessage
+from agents.chatbot_activity import record_chatbot_activity
 from agents.chatbot_progress import ChatbotProgress
 from agents.mentor_chatbot_agent import MentorChatbotAgent
 from agents.chatbot_memory import ChatbotMemory
@@ -142,6 +143,10 @@ Generate only the student-facing check-in message.
                     })
                 ))
 
+                record_chatbot_activity(
+                    db, project_id, user_id, "weekly_checkin",
+                    "Your weekly chatbot check-in is ready."
+                )
                 db.commit()
 
                 return message
