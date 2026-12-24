@@ -2433,3 +2433,163 @@ mentorWorkspaceObserver.observe(
 );
 
 updateMentorWidgetVisibility();
+
+function renderTechnologyStackReport(report) {
+  const container = document.getElementById("techstack-result");
+
+  container.replaceChildren();
+
+  function element(tag, classes, content) {
+    const el = document.createElement(tag);
+    el.className = classes;
+
+    if (content !== undefined && content !== null) {
+      el.textContent = String(content);
+    }
+
+    return el;
+  }
+
+  function card(title) {
+    const box = element(
+      "div",
+      "bg-surface-card border border-surface-border rounded-2xl p-5 space-y-3"
+    );
+
+    box.appendChild(
+      element("h4", "text-sm font-bold text-teal-300", title)
+    );
+
+    return box;
+  }
+
+  function listCard(title, items) {
+    const box = card(title);
+
+    const list = element(
+      "ul",
+      "list-disc pl-5 space-y-2 text-xs text-slate-300"
+    );
+
+    if (Array.isArray(items) && items.length) {
+      items.forEach(item => {
+        list.appendChild(element("li", "", item));
+      });
+    } else {
+      list.appendChild(element("li", "", "None reported."));
+    }
+
+    box.appendChild(list);
+    return box;
+  }
+
+  // Project summary
+  const summary = card("Project Overview");
+
+  summary.appendChild(
+    element(
+      "p",
+      "text-sm text-slate-300 leading-relaxed",
+      report.project_summary || ""
+    )
+  );
+
+  summary.appendChild(
+    element(
+      "p",
+      "text-xs font-bold text-amber-300",
+      `Estimated Complexity: ${report.estimated_complexity || "Not specified"}`
+    )
+  );
+
+  container.appendChild(summary);
+
+  // Recommended technologies
+  const stack = card("Recommended Technology Stack");
+
+  const grid = element(
+    "div",
+    "grid grid-cols-1 md:grid-cols-2 gap-3"
+  );
+
+  (report.recommended_stack || []).forEach(item => {
+
+    const tech = element(
+      "div",
+      "bg-surface-input border border-surface-border rounded-xl p-4 space-y-2"
+    );
+
+    tech.appendChild(
+      element("p", "text-xs uppercase text-slate-400", item.component)
+    );
+
+    tech.appendChild(
+      element("h5", "text-base font-bold text-white", item.technology)
+    );
+
+    tech.appendChild(
+      element("p", "text-xs text-slate-300 leading-relaxed", item.reason)
+    );
+
+    tech.appendChild(
+      element(
+        "p",
+        "text-xs text-amber-300",
+        `Difficulty: ${item.difficulty || "Not specified"}`
+      )
+    );
+
+    if (item.alternatives?.length) {
+      tech.appendChild(
+        element(
+          "p",
+          "text-xs text-slate-400",
+          `Alternatives: ${item.alternatives.join(", ")}`
+        )
+      );
+    }
+
+    grid.appendChild(tech);
+  });
+
+  stack.appendChild(grid);
+  container.appendChild(stack);
+
+  // Skill analysis
+  const skills = element(
+    "div",
+    "grid grid-cols-1 md:grid-cols-2 gap-4"
+  );
+
+  skills.appendChild(
+    listCard("Matched Skills", report.matched_skills)
+  );
+
+  skills.appendChild(
+    listCard("Skill Gaps", report.skill_gaps)
+  );
+
+  container.appendChild(skills);
+
+  // Learning and compatibility
+  container.appendChild(
+    listCard("Learning Resources", report.learning_resources)
+  );
+
+  container.appendChild(
+    listCard("Compatibility Notes", report.compatibility_notes)
+  );
+
+  // Overall reasoning
+  const reasoning = card("Overall Recommendation");
+
+  reasoning.appendChild(
+    element(
+      "p",
+      "text-xs text-slate-300 leading-relaxed",
+      report.overall_reasoning || ""
+    )
+  );
+
+  container.appendChild(reasoning);
+}
